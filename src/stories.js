@@ -37,7 +37,7 @@ function storyArt(r,frame=null){
  let base=artwork(r.pic,0,true),end=base.indexOf('</defs>')+7;
  let pictures=frame===null?frames[r.id].map((k,i)=>'<g class="storyframe frame'+i+'">'+simplePicture(k)+'</g>').join(''):simplePicture(frames[r.id][frame]);
  return base.slice(0,end)+pictures+'</svg>'}
-function hintPicture(s,tag){let key=stepVisual();if(tag==='F')return 'hemi';if(tag==='E')return 'cutskin';if(tag==='D')return s.r==='ar'?'grid3':'blocks3';if(tag==='C')return 'sector';if(tag==='B'&&s.r==='ct')return 'conenet';if(tag==='A'&&['tri','pyr','cv','height'].includes(s.r))return ['tri','cv'].includes(s.r)?'coneheight':'two';return key}
+function hintPicture(s,tag){let key=stepVisual();if(key==='frustumTriangles')return key;if(tag==='F')return 'hemi';if(tag==='E')return 'cutskin';if(tag==='D')return s.r==='ar'?'grid3':'blocks3';if(tag==='C')return 'sector';if(tag==='B'&&s.r==='ct')return 'conenet';if(tag==='A'&&['tri','pyr','cv','height'].includes(s.r))return ['tri','cv'].includes(s.r)?'coneheight':'two';return key}
 function focusOverlay(pic,tag){let point=({projection:[244,213],height:[244,157],two:[244,200],oblique:[249,213],hemi:[230,160],sector:[213,95],conenet:[354,157],grid3:[228,83],blocks3:[245,150],cutskin:[296,170],radius:[276,209],coneheight:[230,151],pnet:[227,144],cut:[230,125],circle:[273,151],shares:[278,180],cube:[269,143],ex4:[195,176],ex5:[275,209]})[pic]||[230,151];
  let [x,y]=point;return '<g aria-label="Hint focus">'+ell(x,y,23,17,'none',rose)+path('M'+[x+45,y-36]+'l-26 23m3-11-3 11 10-1','none',rose,2.7)+'</g>'}
 function drawFrame(){let el=$('#drawing');if(!el)return;let s=st(),r=route(),pic=stepVisual(),why=isWhy(s.kind),hinted=draft.hint>=2;

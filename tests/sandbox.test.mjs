@@ -40,3 +40,11 @@ test('sandbox accepts answers in terms of pi or correctly rounded decimals', () 
   assert.ok(!solidAnswerMatches(solidAnswer('1 + 2'), 3));
   assert.ok(!solidAnswerMatches(solidAnswer('1/0π'), 100*Math.PI));
 });
+
+test('frustum solutions use the whole cone and removed tip', () => {
+  const [volume, surface] = solidMeasures('frustum',{lower:6,upper:3,height:4});
+  assert.match(volume.steps.join(' '), /similar right triangles.*x = 4 cm.*H = 8 cm/);
+  assert.match(volume.steps.join(' '), /Whole cone = 96π cm³.*Tip = 12π cm³.*Subtract/);
+  assert.match(surface.steps.join(' '), /Pythagoras.*L = 10 cm.*ℓ = 5 cm/);
+  assert.match(surface.steps.join(' '), /Subtract the tip’s curved area.*Add the two circular ends/);
+});

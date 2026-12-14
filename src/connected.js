@@ -185,7 +185,7 @@ function studentEntry(){
     'Use the username and password your teacher gave you.';
   return '<header class="top"><div class="bar"><div class="brand">Mensuration <i>(III)</i></div>'+
     '<nav aria-label="Site">'+(admin?'<a href="/admin">Administrator dashboard</a>':'<a href="/teacher">Teacher dashboard</a>')+'</nav></div></header>'+
-    '<main class="wrap entry-wrap" id="main"><section class="entry-panel"><p class="kicker">OJM 3B / Chapter 10</p>'+
+    '<main class="wrap entry-wrap" id="main"><section class="entry-panel"><p class="kicker">'+textbookChapter+'</p>'+
     '<h1>Student sign-in</h1>'+
     (checking?'<p role="status">Checking your sign-in…</p>':'<p>'+intro+'</p>'+
     (entryState==='unavailable'?'<p class="callout" role="status">The class server is unavailable. You can retry or use the offline workbook.</p>':'')+

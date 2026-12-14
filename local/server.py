@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent
 CATALOG = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
 SECTIONS = CATALOG["sections"]
+TUTORIAL_PLANS = CATALOG["tutorialPlans"]
 LESSONS = CATALOG["lessons"]
 ROUTES = {step["r"] for section in LESSONS for step in section} - {""}
 MAX_BODY = 8 * 1024 * 1024
@@ -183,7 +184,7 @@ def clean_progress(raw):
     data = fields(raw, "sec pos unlock events hints facts sessions sessionDays state lastRoute lastSection finished tutorialPace")
     if data.get("tutorialPace") is None:
         data["tutorialPace"] = "guided"
-    if data["tutorialPace"] not in ("guided", "quick"):
+    if not isinstance(data["tutorialPace"], str) or data["tutorialPace"] not in TUTORIAL_PLANS:
         raise ValueError("Invalid tutorial pace.")
     sec = data.get("sec")
     if not integer(sec, 0, 7):
@@ -269,22 +270,25 @@ def clean_event(raw, sessions, hint_only=False):
 def summary(row):
     p = json.loads(row["progress"]) if row["progress"] else {}
     correct = {e["key"] for e in p.get("events", []) if e["ok"]}
+    plan = TUTORIAL_PLANS.get(p.get("tutorialPace"), TUTORIAL_PLANS["guided"])
     section_rows = []
     for index, steps in enumerate(LESSONS):
-        completed = sum(step["key"] in correct for step in steps)
         memories = [step for step in steps if step["kind"] == "memory"]
         quiz = [step for step in steps if step.get("quiz")]
+        planned = [steps[step] for step in plan[index]] + quiz
+        completed = sum(step["key"] in correct for step in planned)
         memory_count = sum(step["key"] in correct for step in memories)
         reasoning = {step["r"] for step in memories}
         has_reason = bool(reasoning) and all(p.get("facts", {}).get(r, {}).get("why") for r in reasoning)
         section_rows.append({
-            "section": index, "completed": completed, "total": len(steps), "remembered": memory_count,
+            "section": index, "completed": completed, "total": len(planned), "remembered": memory_count,
             "formulas": len(memories), "mastered": has_reason and memory_count == len(memories),
             "quizCompleted": sum(step["key"] in correct for step in quiz), "quizTotal": len(quiz),
         })
     sec = p.get("sec", 1)
+    activity = sum(step <= p.get("pos", {}).get(str(sec), 0) for step in plan[sec])
     return {"code": row["code"], "savedAt": row["saved_at"], "section": sec,
-            "activity": p.get("pos", {}).get(str(sec), 0) + 1, "sections": section_rows}
+            "activity": max(1, activity), "sections": section_rows}
 
 
 class HttpError(Exception):

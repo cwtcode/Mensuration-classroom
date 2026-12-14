@@ -17,30 +17,41 @@ const meta={
 };
 function tokenMeta(t){return meta[t]||[t,t.includes('volume')?'Space inside this pointed solid':'Area of this part of the surface',t.includes('volume')?'cm³':'cm²']}
 function add(sec,r,kind,details={}){let list=lessons[sec];list.push({...details,sec,r:r?.id||'',kind,i:list.length,key:sec+'.'+list.length,level:details.level||0})}
-// Quick pace keeps the explanation and every Formula Builder level. The shorter path
-// omits selected warm-ups and additional transfer examples without changing activity IDs.
-const extraWarmups={
- height:[4],pyr:[3,4],pnet:[2,3],tri:[5],cv:[2,5],curved:[3],ct:[3,4],
- sv:[3,4],sa:[2,5],hemi:[3,4],ar:[3,4],vr:[1,2],fv:[3,4],fc:[5],ft:[2,5],
+// The first number selects the demonstration in Quick review. Step by step adds
+// the second question. Full practice keeps the original activities and reward IDs.
+const visualQuestions={
+ height:[1,2],pyr:[2,1],pnet:[2,5],tri:[4,6],cv:[4,3],curved:[5,4],ct:[2,6],
+ sv:[5,6],sa:[6,1],hemi:[5,6],ar:[5,2],vr:[5,4],fv:[1,3],fc:[6,4],ft:[6,5],
 };
-prep.forEach((x,i)=>add(0,null,'question',{q:x,label:'Pre-learning',source:'Pre-learning · p. 10.2',guidedOnly:i===3}));
+prep.forEach((x,i)=>add(0,null,'question',{q:x,label:'Quick Review',seq:i+1}));
 for(const r of routes){
- r.steps.forEach((x,i)=>add(r.sec,r,'question',{q:x,seq:i+1,guidedOnly:extraWarmups[r.id]?.includes(i+1)}));
+ r.steps.forEach((x,i)=>add(r.sec,r,'question',{q:x,seq:i+1}));
  for(let i=0;i<3;i++)add(r.sec,r,'card',{slot:i});
  add(r.sec,r,'why');
  r.tokens.forEach((t,i)=>add(r.sec,r,'build',{level:1,slot:i}));
  add(r.sec,r,'build',{level:2,slot:r.tokens.findIndex(t=>['×','+','−','²','³','from the vertex'].includes(t))});
  r.tokens.forEach((t,i)=>add(r.sec,r,'build',{level:3,slot:i}));
  add(r.sec,r,'memory',{level:4});
- (practice[r.id]||[]).forEach(x=>add(r.sec,r,'question',{q:x,level:3,label:'Transfer practice',guidedOnly:true}));
+ (practice[r.id]||[]).forEach(x=>add(r.sec,r,'question',{q:x,level:3,label:'Transfer practice'}));
  add(r.sec,r,'retell',{level:4});add(r.sec,r,'recall',{level:4});
 }
-checks.forEach(([pic,text,yes,why],i)=>add(7,null,'question',{q:pick(pic,text,[yes?'Correct':'Incorrect',yes?'Incorrect':'Correct'],why),level:4,label:'Checkpoint '+(i+1),source:'Checkpoint · p. 10.68'}));
+checks.forEach(([pic,text,yes,why],i)=>add(7,null,'question',{q:pick(pic,text,[yes?'Correct':'Incorrect',yes?'Incorrect':'Correct'],why),level:4,label:'Checkpoint '+(i+1)}));
 sectionQuizzes.forEach((questions,sec)=>{
  questions.forEach((question,index)=>add(sec,null,'question',{q:question,label:'Section quiz',quiz:index+1}));
 });
 const quizStarts=lessons.map(steps=>steps.find(step=>step.quiz===1)?.i??steps.length);
 const tutorialLast=sec=>quizStarts[sec]-1;
+const tutorialPlans=Object.fromEntries(['quick','guided','extended'].map(pace=>[pace,
+ lessons.map((steps,sec)=>steps.slice(0,quizStarts[sec]).filter(step=>{
+  if(pace==='extended'||sec===7)return true;
+  if(sec===0)return (pace==='quick'?[1,3]:[1,2,3]).includes(step.seq);
+  if(step.kind==='why'||step.kind==='memory')return true;
+  const questions=visualQuestions[step.r];
+  return step.seq===questions[0]||(pace==='guided'&&(step.seq===questions[1]||
+   sec!==6&&step.kind==='build'&&step.level===2));
+ }).map(step=>step.i))
+]));
+const paceLabels={quick:'Quick review',guided:'Step by step',extended:'Full practice'};
 const byId=Object.fromEntries(routes.map(r=>[r.id,r])), inSec=s=>routes.filter(r=>r.sec===s);
 function shuffled(a,key){let h=2166136261;for(const x of key)h=Math.imul(h^x.charCodeAt(0),16777619);let b=[...a];for(let i=b.length-1;i>0;i--){h=(Math.imul(h,1664525)+1013904223)>>>0;let j=h%(i+1);[b[i],b[j]]=[b[j],b[i]]}return b}
 const dbkey='ojm.mensuration.workbook.3';
@@ -55,7 +66,7 @@ let p=db.users[db.active],tab='home',activeQuiz=null,reviewTutorial=false,teache
 const save=()=>{if(connectedStudent){scheduleConnectedSave();return}try{localStorage.setItem(dbkey,JSON.stringify(db));storeOk=true}catch(e){storeOk=false}};
 function getFact(id){return p.facts[id]||(p.facts[id]={why:false,l4:false,retell:false,recall:false})}
 function flags(s){let fs=inSec(s).map(r=>getFact(r.id));return {why:fs.length>0&&fs.every(f=>f.why),l4:fs.length>0&&fs.every(f=>f.l4),complete:fs.length>0&&fs.every(f=>f.retell&&f.recall)}}
-function startSession(){p.sessions++;p.sessionDays.push(today());let target=p.lastSection||p.lastRoute;if(target&&getFact(target).l4)retrieval={r:target,phase:'write',slot:0};else retrieval=null;save()}
+function startSession(){p.sessions++;p.sessionDays.push(today());let target=p.lastSection||p.lastRoute;if(tutorialPace()==='extended'&&target&&getFact(target).l4)retrieval={r:target,phase:'write',slot:0};else retrieval=null;save()}
 function isRecalling(){return Boolean(retrieval&&!activeQuiz)}
 function current(){
  if(activeQuiz)return lessons[activeQuiz.sec][activeQuiz.i];
@@ -86,14 +97,14 @@ function openActivity(restore=false){
  setDraft(restore);
  render();
 }
-function tutorialPace(){return p.tutorialPace==='quick'?'quick':'guided'}
+function tutorialPace(){return Object.hasOwn(tutorialPlans,p.tutorialPace)?p.tutorialPace:'guided'}
 function tutorialSteps(sec){
- const steps=lessons[sec].slice(0,quizStarts[sec]);
- return tutorialPace()==='quick'?steps.filter(step=>!step.guidedOnly):steps;
+ return tutorialPlans[tutorialPace()][sec].map(index=>lessons[sec][index]);
 }
 function setTutorialPace(pace){
- if(!['guided','quick'].includes(pace)||pace===tutorialPace())return;
+ if(!Object.hasOwn(tutorialPlans,pace)||pace===tutorialPace())return;
  p.tutorialPace=pace;
+ if(pace!=='extended')retrieval=null;
  save();
  render();
  document.querySelector('[data-act="pace-'+pace+'"]')?.focus();
@@ -108,22 +119,19 @@ function startAt(s,i=null,asRetry=false){
  const plan=tutorialSteps(s);
  const unlocked=p.unlock[s]||0;
  const correct=new Set(completed(p,s).map(event=>event.key));
- reviewTutorial=i!==null||plan.every(step=>correct.has(step.key));
- const target=i??(reviewTutorial?plan[0].i:plan.find(step=>!correct.has(step.key)).i);
- let n=Math.min(target,unlocked,tutorialLast(s));
- const inPlan=plan.includes(lessons[s][n]);
- if(!asRetry&&(!inPlan||(i===null&&n<target&&correct.has(lessons[s][n].key)))){
-  const nextStep=plan.find(step=>step.i>n);
-  if(nextStep&&(nextStep.i<=unlocked||n===unlocked)){n=nextStep.i;p.unlock[s]=Math.max(unlocked,n)}
-  else n=plan.findLast(step=>step.i<=n)?.i??plan[0].i;
- }
+ const firstIncomplete=plan.find(step=>!tutorialStepCompleted(step,correct));
+ reviewTutorial=i!==null||!firstIncomplete;
+ let n=i===null?(firstIncomplete??plan[0]).i:Math.min(i,unlocked,tutorialLast(s));
  const targetStep=lessons[s][n];
  if(['memory','recall'].includes(targetStep.kind)&&!getFact(targetStep.r).why){
   n=lessons[s].findIndex(t=>t.r===targetStep.r&&t.kind==='why');
  }
  if(asRetry)retry={sec:s,i:n};
- else{retry=null;p.sec=s;p.pos[s]=n}
+ else{retry=null;p.sec=s;p.pos[s]=n;p.unlock[s]=Math.max(unlocked,n)}
  openActivity(!asRetry);
+}
+function tutorialStepCompleted(step,correct){
+ return correct.has(step.key)&&(step.kind!=='why'||getFact(step.r).why);
 }
 function startSectionQuiz(sec,target=null,asRetry=false){
  const questions=lessons[sec]?.slice(quizStarts[sec]);
@@ -160,7 +168,7 @@ function next(){
  }else if(retry){endActivity('progress');return}
  else{
   const correct=new Set(completed(p,s.sec).map(event=>event.key));
-  const nextStep=tutorialSteps(s.sec).find(step=>step.i>s.i&&(reviewTutorial||!correct.has(step.key)));
+  const nextStep=tutorialSteps(s.sec).find(step=>step.i>s.i&&(reviewTutorial||!tutorialStepCompleted(step,correct)));
   if(nextStep){
    p.pos[s.sec]=nextStep.i;
    p.unlock[s.sec]=Math.max(p.unlock[s.sec]||0,nextStep.i);
@@ -215,11 +223,19 @@ function expression(raw,vars){
 }
 function normalWords(s){return s.toLowerCase().replace(/\b(the|of|a|its)\b/g,'').replace(/larger|bigger/g,'large').replace(/smaller/g,'small').replace(/\bminus\b|−/g,'-').replace(/\bplus\b/g,'+').replace(/\s/g,'')}
 function written(r,input){let halves=input.trim().split('=');if(halves.length!==2)return false;let lhs=halves[0].toLowerCase().replace(/\s/g,'').replace(/²/g,'^2').replace(/₁/g,'1').replace(/₂/g,'2').replace(/\./g,'');
- if(!aliases[r.lhs]?.includes(lhs))return false;let a=halves[1];if(r.word){let t=normalWords(a);if(r.id==='height')return ['perpendiculardistancefromvertextobase','perpendiculardistancefromtipto base','perpendiculardistancefromvertextobaseplane','perpendiculardistancebetweenvertexandbase','perpendiculardistancefromtipto baseplane','perpendiculardistancefromvertextoplanebase','perpendiculardistancebetweenvertexandbaseplane','shortestdistancebetweenvertexandbaseplane','shortestdistancefromvertextobaseplane'].map(normalWords).includes(t);
+ if(!aliases[r.lhs]?.includes(lhs))return false;
+ let a=halves[1];
+ if(r.id==='fc'){
+  const method=normalWords(a).replace(/curvedsurfacearea/g,'curvedarea')
+   .replace(/original|whole|full|big/g,'large').replace(/tip/g,'small').replace(/cone/g,'')
+   .replace(/curvedarea(large|small)/g,'$1curvedarea');
+  if(method==='largecurvedarea-smallcurvedarea')return true;
+ }
+ if(r.word){let t=normalWords(a);if(r.id==='height')return ['perpendiculardistancefromvertextobase','perpendiculardistancefromtipto base','perpendiculardistancefromvertextobaseplane','perpendiculardistancebetweenvertexandbase','perpendiculardistancefromtipto baseplane','perpendiculardistancefromvertextoplanebase','perpendiculardistancebetweenvertexandbaseplane','shortestdistancebetweenvertexandbaseplane','shortestdistancefromvertextobaseplane'].map(normalWords).includes(t);
  let conv=v=>normalWords(v).replace(/totallateralfacearea|totalareaalllateralfaces|areaalllateralfaces|arealateralfaces/g,'lateralarea').replace(/^(?:volume)?large(?:r)?(?:pyramid|cone|solid)?-(?:volume)?small(?:er)?(?:pyramid|cone|solid)?$/,'largevolume-smallvolume').replace(/bigvolume/g,'largevolume').replace(/volume(large|small)(solid|pyramid|cone)?/g,'$1volume').replace(/(large|small)(solid|pyramid|cone)volume/g,'$1volume').replace(/area(upper|lower)base/g,'$1base').replace(/(upper|lower)basearea/g,'$1base').replace(/curved(surface)?area|totallateralarea/g,'lateralarea').replace(/areaofbase|barea/g,'basearea').replace(/areabase/g,'basearea');let correct=conv(r.tokens.join(' ')),v=conv(a);return v.includes('+')?v.split('+').sort().join('|')===correct.split('+').sort().join('|'):v===correct}
  let target=r.tokens.join('');let symbols=new Set((sym(target).match(/pi|[rhl][12]|[rbhlk]/g)||[]));let actual=(sym(a).match(/pi|[rhl][12]|[rbhlk]/g)||[]);if(actual.some(v=>!symbols.has(v)&&!(v==='k'&&['ar','vr'].includes(r.id))))return false;
  return [1,2,3,4].every(n=>{let v={pi:Math.PI,b:5+n*3,h:3+n*.7,r:2+n*n*.33,l:8+n*.41,r1:5+n*.6,r2:1+n*.2,l1:11+n*n*.7,l2:2+n*.33};v.k=v.l1/v.l2;let x=expression(a,v),y=expression(target,v);return x!==null&&y!==null&&Math.abs(x-y)<1e-8*Math.max(1,Math.abs(y))})}
-function canonical(r){const eq={pyr:'⅓ × base area × height',cv:'⅓πr²h',sv:'⁴⁄₃πr³',tri:'r² + h²',sa:'4πr²',hemi:'3πr²',curved:'πrl',ct:'πrl + πr²',fc:'πr₁l₁ − πr₂l₂',ar:'(l₁/l₂)²',vr:'(l₁/l₂)³'};return r.lhs+' = '+(eq[r.id]||r.tokens.join(' '))}
+function canonical(r){const eq={pyr:'⅓ × base area × height',cv:'⅓πr²h',sv:'⁴⁄₃πr³',tri:'r² + h²',sa:'4πr²',hemi:'3πr²',curved:'πrl',ct:'πrl + πr²',fc:'large cone curved area − small cone curved area',ar:'(l₁/l₂)²',vr:'(l₁/l₂)³'};return r.lhs+' = '+(eq[r.id]||r.tokens.join(' '))}
 const guides={A:['Look for a square corner.','Follow the line from the tip towards the base plane.','Test the angle where the line meets the plane.'],B:['Think about the outside you can cover.','Trace the boundary of the highlighted face.','Count each exposed face once.'],C:['Look at the opened sheet.','Follow a straight side of the sector from its centre.','Match the lengths before comparing areas.'],D:['Count one direction at a time.','Trace an edge, a face, then a layer.','Use one scale factor for each direction.'],E:['Start with the complete pointed solid.','Trace the cut between the tip and the lower piece.','Account for the piece that has been removed.'],F:['Imagine holding the cut fruit.','Trace the rim of the flat cut.','Count the exposed surfaces one at a time.'],G:['Look at one marked length or region.','Trace the highlighted part of the picture.','Check the unit and the operation you need.']};
 function errorTag(s,a){let n=String(a).toLowerCase(),r=route();if(p.overrides[s.key])return p.overrides[s.key];if((r?.id==='curved'||r?.id==='fc')&&/\bh\b|height/.test(n))return 'C';if(r?.id==='hemi')return 'F';if(['ar','vr'].includes(r?.id))return 'D';if(['fv','fc'].includes(r?.id))return 'E';if(/slant|slope/.test(n)&&['height','tri','pyr','cv'].includes(r?.id))return 'A';if(/cm[²³]|diameter/.test(n))return 'G';return s.q?.tag||r?.tag||'G'}
 function taggedHint(s,h){let g=guides[draft.tag||errorTag(s,'')];if(h===1){if(s.kind==='card'||whyCards!==null)return 'Which picture comes next in the story?';if(s.kind==='build'||s.kind==='rebuild')return 'Look at this slot. Does it need a measure or an operation?';if(['why','retell','spiralwhy'].includes(s.kind))return 'Describe what changes in the picture.';if(s.q?.opts)return 'Compare the choices with the marked part.';if(s.q)return 'Find the given measure. What single value is missing?';return 'Name the measure on the left. Rebuild the right side from the picture.'}return g[h-1]}

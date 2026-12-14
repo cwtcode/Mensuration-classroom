@@ -2,6 +2,8 @@
 
 A GitHub-ready project with the connected student workbook, teacher dashboard, and downloadable offline HTML. Student progress is stored in PostgreSQL. The site and API run on Netlify.
 
+The chapter map follows Book 3B, Chapter 7, **Areas and Volumes (III)** in *Junior Secondary Mathematics in Action*. The workbook uses its own interactive illustrations and practice questions.
+
 ## Deploy from GitHub to Netlify
 
 1. Extract the ZIP. Open the `mensuration-classroom` folder and push **its contents** to a GitHub repository. Keep `netlify.toml` at the repository root.
@@ -28,9 +30,9 @@ Students sign in on the homepage or at **`/login`**. Their dashboard shows chapt
 
 Passwords are never stored in plain text and are never shown again after they are issued. A student who forgets their password asks the teacher, who can reset it from the dashboard to a new temporary password; the old password and any open sessions stop working. Repeated wrong passwords pause sign-in for that account for a few minutes.
 
-On the Tutorials page, students can choose **Step by step** for extra practice or **Quick review** for a shorter tutorial. Their chosen pace determines the tutorial progress total and is saved to their account. Every five different quiz questions attempted earns a badge. A pop-up appears when a student earns a quiz or Formula Builder badge. Students can download earned cards and badges as PNG images, or share them through the device share menu where available. The teacher dashboard shows quiz completion separately from tutorials and formula mastery.
+On the Tutorials page, **Quick review** uses a demonstration, explanation and recall activity for each skill. **Step by step** adds a small amount of practice. Students can open **Extra practice** to use all Formula Builder levels. Their chosen pace is saved to their account and determines the tutorial progress total in both dashboards. Every five different quiz questions attempted earns a badge. A pop-up appears when a student earns a quiz or Formula Builder badge. Students can download earned cards and badges as PNG images, or share them through the device share menu where available. The teacher dashboard shows quiz completion separately from tutorials and formula mastery.
 
-The **3D solid sandbox** on the student dashboard lets students create and rotate eight types of solid, choose their own dimensions, check volume and total surface area calculations, and reveal worked solutions. The sandbox also works in the offline workbook. Its figures stay in the current tab.
+The **3D solid sandbox** on the student dashboard lets students create and rotate eight types of solid, choose their own dimensions, check volume and total surface area calculations, and reveal worked solutions. For a frustum, the solution uses similar triangles to find the cone heights, then compares the whole cone with the removed tip. The sandbox also works in the offline workbook. Its figures stay in the current tab.
 
 For external PostgreSQL, the first API request creates the workbook tables. Classroom data stays in PostgreSQL across rebuilds. Use a separate database for a deploy preview if you want to test it with its own records. Preview accounts and SQLite databases from earlier versions do not travel with this source ZIP. Use the workbook’s progress backup import for existing student progress.
 

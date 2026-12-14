@@ -1,5 +1,7 @@
-const sections=['Before you begin','Heights of solids','Pyramids','Circular cones','Spheres','Similar figures','Frustums','Chapter review'];
-const pages=[2,3,5,16,28,38,51,66];
+const sections=['Before you begin','Heights of solids','Pyramids','Circular cones','Spheres','Similar shapes','Frustums','Chapter review'];
+const textbookChapter='Book 3B / Chapter 7';
+const chapterOrder=[0,1,2,3,6,4,5,7];
+const topicReferences=['Quick Review · p. 7.3','§7.1 · p. 7.7','§7.1 · p. 7.6','§7.2 · p. 7.22','§7.4 · p. 7.42','§7.5 · p. 7.53','§7.3 · p. 7.35','Summary · p. 7.71'];
 const glossary=[['projection','投影'],['pyramid','角錐'],['slant edge','斜稜'],['right pyramid','直立角錐'],['oblique pyramid','斜角錐'],['regular pyramid','正角錐'],['slant height','斜高'],['right circular cone','直立圓錐'],['oblique circular cone','斜圓錐'],['sphere','球體'],['centre','球心'],['hemisphere','半球體'],['similar solids','相似立體'],['frustum','平截頭體']];
 const routes=[], lessons=sections.map(()=>[]);
 // Each tuple holds a single question and the picture used to answer it.
@@ -10,7 +12,7 @@ const C=(pic,ask,a,b,c,why,tag)=>pick(pic,ask,[a,b,c],why,tag);
 function story(id,sec,name,pic,source,steps,cards,reason,concepts,after,lhs,tokens,extra={}){
  const r={id,sec,name,pic,source,steps,cards,reason,concepts,after,lhs,tokens,...extra};routes.push(r);return r
 }
-const height=story('height',1,'Corresponding height','height','Section 10.1 · pp. 10.3–10.6',[
+const height=story('height',1,'Corresponding height','height','§7.1 · p. 7.7',[
  q('projection','Which point is directly below the tip?','2','The foot is where the perpendicular meets the base.',['1','2','3'],'A'),
  C('height','Which segment measures the height?','Upright segment','Sloping edge','Base edge','The upright segment meets the base at a right angle.','A'),
  num('two','How many intersecting base lines must the upright meet at right angles?',2,'Both lines must pass through the foot.','A'),
@@ -19,7 +21,7 @@ const height=story('height',1,'Corresponding height','height','Section 10.1 · p
  C('right','Where do the base diagonals meet in this right rectangular pyramid?','At the foot','At a corner','At the tip','The foot N is equally far from A, B, C and D. Its equal slant edges make each lateral face isosceles.','A'),
  C('regular','Which description fits the side faces of a regular pyramid?','Congruent isosceles triangles','Different rectangles','Four circles','Equal base edges and equal slant edges give matching triangular faces.','A')
 ],['Choose a base plane','Drop a line from the tip','Test two crossing base lines'],'How do you know the drop measures the height?', [['right angle','perpendicular','square corner','90'],['base','plane','two lines','crossing lines']], 'So the height comes from a perpendicular drop.','height',['perpendicular distance','from the vertex','to the base'],{tag:'A',word:true});
-const pyr=story('pyr',2,'Pyramid volume','split','Class Activity 10.1 · p. 10.7',[
+const pyr=story('pyr',2,'Pyramid volume','split','§7.1 · p. 7.9',[
  num('split','How many matching pyramids fit inside this cube?',3,'All three pieces have the same volume.'),
  C('split','What share of the cube is one piece?','One third','One half','All of it','The three equal pieces fill the cube.'),
  num('cube','A cube edge is 3 cm. How many unit squares cover its base?',9,'Three rows of three squares cover the base.'),
@@ -29,7 +31,7 @@ const pyr=story('pyr',2,'Pyramid volume','split','Class Activity 10.1 · p. 10.7
  C('pour','Watch the three pours. Which container is filled?','Matching cylinder','A half-size cylinder','Two matching cylinders','Three cone measures fill a cylinder of the same base and height.'),
  C('slices','Look towards the tip. What happens to the parallel slices?','They shrink','They stay the same','They get wider','Each slice is a smaller copy of the base.')
 ],['Start with a cube','Separate equal pyramids','Compare one piece with the whole'],'Why does one pyramid take one equal share?',[['three','3'],['equal','identical','matching','congruent','same'],['cube','whole','fill']], 'So the fraction comes from three equal pieces.','V',['⅓','×','B','×','h'],{tag:'A'});
-const pnet=story('pnet',2,'Pyramid surface area','pnet','Section 10.2B · pp. 10.9–10.11',[
+const pnet=story('pnet',2,'Pyramid surface area','pnet','§7.1 · p. 7.13',[
  C('pnet','Which part of the net closes the bottom?','The rectangle','A triangle','A sloping edge','The rectangle is the base.','B'),
  num('pnet','How many triangles fold up around the base?',4,'Each triangle makes one lateral face.'),
  C('pnet','Which measure covers a triangular face?','Area','Volume','Edge length','A face is a flat region.'),
@@ -37,7 +39,7 @@ const pnet=story('pnet',2,'Pyramid surface area','pnet','Section 10.2B · pp. 10
  C('pnet','Which face is still missing from the side areas?','The base','A fifth triangle','The tip','A closed pyramid includes its base.','B'),
  C('pnet','How do you combine non-overlapping face areas?','Add','Divide','Subtract','Each face contributes once.')
 ],['Open the solid','Collect the triangular faces','Include the bottom face'],'Which surfaces does the net collect?',[['side','lateral','triangle'],['base','bottom']], 'So total area comes from covering every face.','total area',['lateral area','+','base area'],{tag:'B',word:true});
-const tri=story('tri',3,'The cone triangle','cone','Section 10.3A · p. 10.17',[
+const tri=story('tri',3,'The cone triangle','cone','§7.2 · p. 7.23',[
  C('radius','Which length runs from the centre to the rim?','Radius','Height','Slant height','The radius is the centre-to-rim distance.'),
  C('coneheight','Which length drops straight to the base?','Height','Radius','Slant height','The height is perpendicular to the base.','A'),
  C('slant','Which length follows the outside slope?','Slant height','Radius','Upright height','The slant height joins the tip to the rim.','A'),
@@ -45,7 +47,7 @@ const tri=story('tri',3,'The cone triangle','cone','Section 10.3A · p. 10.17',[
  num('tri34','The two short legs measure 3 cm and 4 cm. What is the sum of their squares?',25,'Nine square units and sixteen square units make twenty-five.'),
  num('tri34','A square on the slope has area 25 cm². How long is its side?',5,'A 5 cm square has area 25 cm².')
 ],['Cut through the centre','Find the square corner','Compare the three squares'],'Why can we use the squares on these three lengths?',[['right angle','right triangle','right angled','perpendicular','90'],['height','radius','triangle','legs']], 'So the square relation comes from the right triangle.','l²',['r²','+','h²'],{tag:'A'});
-const cv=story('cv',3,'Cone volume','many','Section 10.3A · p. 10.17',[
+const cv=story('cv',3,'Cone volume','many','§7.2 · p. 7.23',[
  C('many','What happens as more sides are added?','The base looks rounder','The base gets taller','The tip moves','The regular polygon approaches a circle.'),
  C('many','Which earlier solid has one tip and a polygon base?','Pyramid','Prism','Cylinder','A pyramid supplies the earlier volume story.'),
  C('pour','What must match in this cone and cylinder?','Base and height','Only colour','Only slope','The comparison uses the same base and vertical height.','A'),
@@ -53,7 +55,7 @@ const cv=story('cv',3,'Cone volume','many','Section 10.3A · p. 10.17',[
  C('radius','Which part supplies the circular base size?','Radius','Slant height','Tip','The radius determines the area of the disc.'),
  C('leancone','Tilt the cone with the base and vertical height fixed. What stays equal?','Volume','Slant lengths','Tip position','The volume rule also holds for an oblique cone.','A')
 ],['Begin with a pyramid','Give its base more sides','Approach a round cone'],'Why does the cone keep the pyramid’s share?',[['pyramid','polygon'],['round','circle','circular','many sides','more sides']], 'So the share comes from the limiting pyramid.','V',['⅓','×','π','×','r²','×','h'],{tag:'A'});
-const curved=story('curved',3,'Cone curved surface','sector','Class Activity 10.2 · pp. 10.20–10.21',[
+const curved=story('curved',3,'Cone curved surface','sector','§7.2 · p. 7.26',[
  C('sector','Open the curved sheet. What flat shape appears?','Sector','Rectangle','Full disc','The curved skin opens into part of a circle.','C'),
  C('arc','Which edge wraps once around the base?','Curved arc','Straight radius','Fold line','The sector arc matches the base circumference.','C'),
  num('arc3','The base radius is 3 cm. How many π cm long is its rim?',6,'The rim measures six π centimetres.'),
@@ -61,7 +63,7 @@ const curved=story('curved',3,'Cone curved surface','sector','Class Activity 10.
  C('fan','Rearrange narrow sector strips. What makes the long edge of the triangle-like shape?','The sector arc','The cone height','The base area','The narrow strips carry their pieces of arc with them.','C'),
  num('fan','The triangle uses half the arc times its radius. What remains of the factor 2 after halving?',1,'Halving cancels the two in the circumference.')
 ],['Unroll the skin','Match arc to the rim','Spread the narrow strips'],'How does the opened sheet connect the rim and the slope?',[['arc','rim','circumference'],['slant','slope','sector radius'],['half','triangle','sector','unroll']], 'So the curved area comes from the opened sector.','curved area',['π','×','r','×','l'],{tag:'C'});
-const ct=story('ct',3,'Cone total surface','conenet','Section 10.3B · p. 10.21',[
+const ct=story('ct',3,'Cone total surface','conenet','§7.2 · p. 7.26',[
  C('conenet','Which piece wraps around the cone?','Sector','Disc','Straight line','The sector makes the curved skin.','C'),
  C('conenet','Which piece closes the cone?','Disc','Sector','Arc','The disc closes the base.','B'),
  num('conenet','How many flat bases does a cone have?',1,'Only one disc is needed.','B'),
@@ -69,7 +71,7 @@ const ct=story('ct',3,'Cone total surface','conenet','Section 10.3B · p. 10.21'
  C('include','Close the cone. Which face must you include?','Include the base','Hide the base','Use the tip','The closed solid includes the circular base.','B'),
  C('conenet','Which operation joins the areas of the two pieces?','Add','Subtract','Divide','The two faces cover distinct parts of the surface.')
 ],['Lay out the curved sheet','Place the base disc','Cover the closed cone'],'Which two parts cover the whole cone?',[['curved','sector','skin','lateral'],['base','disc','bottom','circle']], 'So total area comes from the skin and disc.','total area',['π','×','r','×','l','+','π','×','r²'],{tag:'B'});
-const sv=story('sv',4,'Sphere volume','spherein','More to Learn · p. 10.29',[
+const sv=story('sv',4,'Sphere volume','spherein','§7.4 · p. 7.43',[
  C('spherein','Which container just fits the ball?','Cylinder','Cone','Pyramid','The cylinder touches the ball at its top, bottom and middle.'),
  num('spherein','The ball is 3 cm from centre to skin. How tall is its container?',6,'The height spans two radii.'),
  num('spherein','Its base radius is 3 cm. How many π cm² cover the base?',9,'The base covers nine π square centimetres.'),
@@ -77,7 +79,7 @@ const sv=story('sv',4,'Sphere volume','spherein','More to Learn · p. 10.29',[
  num('shares','Archimedes compared three equal shares. How many belong to the ball?',2,'The ball occupies two thirds of its circumscribing cylinder.'),
  num('shares','The cylinder holds 54π cm³. How many π cm³ are in two shares?',36,'Two shares of eighteen make thirty-six.')
 ],['Fit the ball in a cylinder','Divide the capacity into thirds','Keep the ball’s two shares'],'How does the cylinder help measure the ball?',[['two thirds','2/3','two of three','two out of three','two shares'],['cylinder','container']], 'So the fraction comes from two cylinder shares.','V',['⁴⁄₃','×','π','×','r³']);
-const sa=story('sa',4,'Sphere surface area','shell','IT Exploration · Appendix III, p. A22',[
+const sa=story('sa',4,'Sphere surface area','shell','§7.4 · p. 7.46',[
  C('shell','Peel the ball. Which part have you lifted?','Outer skin','Centre','Whole volume','The skin covers the outside.'),
  C('shell','Which layer touches the air?','Outermost shell','Central core','Inner shell','The outer layer follows the entire surface.'),
  C('shell','Add a thin coat. Which measure increases slightly?','Radius','Number of centres','Number of faces','The new surface lies a little farther from the centre.'),
@@ -85,7 +87,7 @@ const sa=story('sa',4,'Sphere surface area','shell','IT Exploration · Appendix 
  C('shell','To compare equal thin coats, which ball needs more material?','The larger ball','The smaller ball','Both use the same','The larger ball has more skin to cover.'),
  num('fourdiscs','Compare the skin with discs of the same radius. How many discs match its area?',4,'The exploration relates the whole skin to four circular areas.')
 ],['Look at the old skin','Add a very thin coat','Compare growth with thickness'],'What does a very thin coat tell us about the skin?',[['shell','coat','layer'],['volume','material','growth','grows'],['surface','skin','area','cover']], 'So the area comes from how a thin coat grows.','surface area',['4','×','π','×','r²'],{tag:'B'});
-const hemi=story('hemi',4,'Hemisphere surface','hemi','Example 11 · p. 10.31',[
+const hemi=story('hemi',4,'Hemisphere surface','hemi','§7.4 · p. 7.47',[
  C('hemi','Slice a ball through its centre. Which new face appears?','Disc','Square','Sector','The cut makes a circular face.','F'),
  num('fourdiscs','The whole skin matches four discs. How many match half its skin?',2,'Half the skin matches two discs.'),
  num('hemi','How many flat faces close one half-ball?',1,'The cut leaves one flat base.','F'),
@@ -93,7 +95,7 @@ const hemi=story('hemi',4,'Hemisphere surface','hemi','Example 11 · p. 10.31',[
  C('hemiswitch','Include the base. Which surface has just been added?','Circular cut face','Second curved skin','Vertical wall','The circular cut face is exposed on a solid hemisphere.','F'),
  num('hemi','Two disc areas cover the skin. Add one for the base. How many now?',3,'The closed half has three disc areas.','F')
 ],['Halve the round skin','Find the exposed cut','Include the circular face'],'Why is half the skin not the whole surface?',[['base','disc','flat face','cut face','circle','flat side'],['curved','skin','half','also','add','include','exposed']], 'So the extra area comes from the cut face.','total area',['3','×','π','×','r²'],{tag:'F'});
-const ar=story('ar',5,'Area scale','grid','Class Activity 10.3 · p. 10.39',[
+const ar=story('ar',5,'Area scale','grid','§7.5 · p. 7.55',[
  C('grid','Which measurements must match in shape for this comparison?','Corresponding lengths in proportion','Areas must be equal','Colours must be equal','Similar figures have matching angles and proportional corresponding lengths.','D'),
  num('grid3','One side grows from 1 to 3. What is the length scale?',3,'The new side is three times as long.'),
  num('grid3','How many small squares fit along the bottom?',3,'One direction gives three columns.'),
@@ -101,7 +103,7 @@ const ar=story('ar',5,'Area scale','grid','Class Activity 10.3 · p. 10.39',[
  num('grid3','How many unit squares cover the larger face?',9,'Three rows of three cover the face.','D'),
  C('grid','Which measure counts tiles on a face of a similar solid?','Area','Volume','Perimeter','A solid face scales in two directions too.','D')
 ],['Stretch along the bottom','Stretch up the side','Count the tiles'],'Why does the area scale use the length change twice?',[['two','both','width and height','length and width','rows and columns'],['direction','dimension','side','row','length','width']], 'So the square comes from two directions.','A₁/A₂',['(l₁/l₂)','²'],{tag:'D'});
-const vr=story('vr',5,'Volume scale','blocks','Class Activity 10.4 · pp. 10.42–10.43',[
+const vr=story('vr',5,'Volume scale','blocks','§7.5 · p. 7.61',[
  C('blocks','An A380 model matches the aircraft’s shape. Which parts should you compare?','Corresponding lengths','Different parts','Only the mass','A model scale compares like lengths.'),
  num('blocks3','At scale 3, how many cubes fit along one edge?',3,'Each original length now spans three units.'),
  num('blocks3','How many cubes fit in one square layer?',9,'One layer has three rows of three.'),
@@ -109,7 +111,7 @@ const vr=story('vr',5,'Volume scale','blocks','Class Activity 10.4 · pp. 10.42�
  num('blocks3','How many cubes fill the whole stack?',27,'Three layers of nine fill the cube.','D'),
  C('blocks','Flatten the stack to one sheet. Which direction disappears?','Depth','Width','Length','Removing depth changes a solid count to an area count.','D')
 ],['Build one row','Cover a layer','Stack matching layers'],'Why does volume use the length change three times?',[['three','3','length width and height'],['direction','dimension','length','layer','edge']], 'So the cube power comes from three directions.','V₁/V₂',['(l₁/l₂)','³'],{tag:'D'});
-const fv=story('fv',6,'Frustum volume','cut','Section 10.6 · p. 10.51',[
+const fv=story('fv',6,'Frustum volume','cut','§7.3 · pp. 7.35–7.37',[
  C('cut','Slide the cutting plane. Which way must it face?','Parallel to the base','Through the tip','Along a side','A parallel cut leaves a smaller similar top.','E'),
  C('cut','Which piece is the frustum?','Lower piece','Pointed top','Entire original','The lower piece remains when the pointed top is removed.','E'),
  num('cutfixed','The top is 2 cm high. The lower piece is 4 cm high. What is the full height?',6,'The full height includes both parts.'),
@@ -117,7 +119,7 @@ const fv=story('fv',6,'Frustum volume','cut','Section 10.6 · p. 10.51',[
  num('cutfixed','A similar top has one volume unit. The whole is three times as tall. How many units fill it?',27,'The whole cone scales in three directions.','D'),
  num('cutfixed','Remove the one-unit tip. How many units remain?',26,'Only the similar pointed solids use the cube scale directly.','E')
 ],['Start with the whole solid','Cut off the similar tip','Keep the lower piece'],'How do the two pointed solids give the remaining volume?',[['subtract','take away','remove','minus','less','cut off'],['top','small','tip'],['whole','large','original','full','big']], 'So the difference comes from removing the similar tip.','V',['large volume','−','small volume'],{tag:'E',word:true});
-const fc=story('fc',6,'Frustum curved surface','cutskin','Section 10.6B · p. 10.59',[
+const fc=story('fc',6,'Frustum curved surface','cutskin','§7.3 · p. 7.38',[
  C('cutskin','Which skin belongs to the full cone?','Whole outer sheet','Top disc','Bottom disc','The original curved skin runs from tip to base.','C'),
  C('cutskin','Which part leaves with the pointed tip?','Small curved sheet','Large base','Lower band','The upper cone carries its own skin.','E'),
  C('cutskin','Which measurement follows the large cone’s skin?','Full slant height','Vertical height','Base diameter','Measure from the original tip to the large rim.','C'),
@@ -125,7 +127,7 @@ const fc=story('fc',6,'Frustum curved surface','cutskin','Section 10.6B · p. 10
  C('cutskin','Which parts are excluded from curved area?','Both flat discs','The curved band','The whole tip','Curved area only covers the side.','B'),
  C('cutskin','Which action leaves only the band?','Remove the small sheet','Add another tip','Double the big sheet','The band is the rest of the original curved sheet.','E')
 ],['Open the whole curved skin','Mark the tip’s sheet','Remove the smaller sheet'],'How can the two cone skins measure the band?',[['remove','subtract','minus','less','take away'],['small','top','tip'],['large','big','whole','full']], 'So the band comes from the difference of two skins.','curved area',['π','×','r₁','×','l₁','−','π','×','r₂','×','l₂'],{tag:'E'});
-const ft=story('ft',6,'Frustum total surface','frnet','Section 10.6B · pp. 10.57–10.59',[
+const ft=story('ft',6,'Frustum total surface','frnet','§7.3 · pp. 7.37–7.38',[
  C('frnet','Which shape forms a side of a square pyramid frustum?','Trapezium','Triangle','Disc','A parallel cut takes the tip off a triangular face.','B'),
  num('frnet','How many trapeziums surround a square base?',4,'There is one trapezium on each side.'),
  C('frnet','Which face is exposed at the cut?','Upper base','Original tip','Whole triangle','The cut makes a new flat face.','B'),
@@ -253,6 +255,8 @@ const sectionQuizzes = [
     C('cut','A full cone holds 150 cm³. Its cut-off tip holds 24 cm³. What is the frustum volume?','126 cm³','174 cm³','24 cm³','Remove the small cone’s volume from the full cone’s volume.','E'),
     C('cut','A similar tip is half as tall as the full cone. The full cone holds 80 cm³. What is the frustum volume?','70 cm³','40 cm³','10 cm³','The half-size tip holds one eighth of 80 cm³, or 10 cm³. The remaining volume is 70 cm³.','E'),
     C('cutskin','The full cone’s curved area is 60π cm². The tip’s curved area is 15π cm². What is the remaining curved area?','45π cm²','75π cm²','15π cm²','The curved band is the full curved surface with the tip’s curved surface removed.','E'),
-    C('frnet','A closed frustum has base areas of 16 cm² and 36 cm². Its side faces cover 60 cm². What is its total surface area?','112 cm²','96 cm²','60 cm²','Add the areas of both flat ends and all side faces.','B')
+    C('frnet','A closed frustum has base areas of 16 cm² and 36 cm². Its side faces cover 60 cm². What is its total surface area?','112 cm²','96 cm²','60 cm²','Add the areas of both flat ends and all side faces.','B'),
+    num('frustumTriangles','A conical frustum has base radius 8 cm, top radius 2 cm and height 9 cm. Extend the sides to meet the original tip. How high is the whole cone in cm?',12,'The cut is parallel to the base, so the half-sections form similar right triangles. Let x be the tip height. Then x/(x + 9) = 2/8, so x = 3 cm. The whole cone is 12 cm high.','E'),
+    num('frustumTriangles','The whole cone has radius 8 cm and height 12 cm. The tip has radius 2 cm and height 3 cm. How many π cm³ does the frustum hold?',252,'Whole cone: ⅓ × π × 8² × 12 = 256π cm³. Tip: ⅓ × π × 2² × 3 = 4π cm³. Subtract to get 252π cm³.','E')
   ]
 ];
