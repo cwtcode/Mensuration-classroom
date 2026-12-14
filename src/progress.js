@@ -57,13 +57,16 @@ function dashboardProgress(label,done,total){
 function studentDashboard(){
  const correct=new Set(completed().map(event=>event.key));
  const attempted=attemptedQuizKeys();
+ const pace=tutorialPace();
  const cards=sectionQuizzes.map((questions,sec)=>{
   const steps=lessons[sec];
-  const tutorialTotal=quizStarts[sec];
-  const tutorialDone=steps.slice(0,tutorialTotal).filter(step=>correct.has(step.key)).length;
-  const quizDone=steps.slice(tutorialTotal).filter(step=>correct.has(step.key)).length;
+  const plan=tutorialSteps(sec);
+  const tutorialTotal=plan.length;
+  const tutorialDone=plan.filter(step=>correct.has(step.key)).length;
+  const quizSteps=steps.slice(quizStarts[sec]);
+  const quizDone=quizSteps.filter(step=>correct.has(step.key)).length;
   const tutorialLabel=tutorialDone===tutorialTotal?'Review tutorial':tutorialDone?'Resume tutorial':'Start tutorial';
-  const quizStarted=steps.slice(tutorialTotal).some(step=>attempted.has(step.key));
+  const quizStarted=quizSteps.some(step=>attempted.has(step.key));
   const quizLabel=quizDone===questions.length?'Retry quiz':quizStarted?'Resume quiz':'Start quiz';
   return '<article class="dashboard-card" aria-labelledby="dashboard-section-'+sec+'"><span class="kicker">Section 10.'+sec+'</span>'+
     '<h2 id="dashboard-section-'+sec+'">'+esc(sections[sec])+'</h2>'+
@@ -75,10 +78,19 @@ function studentDashboard(){
  const badgeCount=quizAwards.filter(award=>award.threshold<=attemptCount).length;
  const nextBadge=quizAwards.find(award=>award.threshold>attemptCount);
  return '<div class="kicker">OJM 3B / Chapter 10</div><h1>Student dashboard</h1>'+
-   '<p class="dashboard-intro">Choose where you’d like to start. Your tutorial and quiz progress is saved separately.</p>'+
+   '<div class="dashboard-account"><p class="dashboard-intro">'+(connectedStudent
+     ?esc(connectedStudent.classLabel+' · Student '+connectedStudent.code)
+     :'Progress stays on this device')+'</p>'+(connectedStudent?btn('Sign out','student-logout'):'')+'</div>'+
    '<aside class="dashboard-milestones"><div><strong>'+attemptCount+' of '+sectionQuizzes.flat().length+' quiz questions attempted</strong>'+
    '<p class="fine">'+badgeCount+' quiz '+(badgeCount===1?'badge':'badges')+' earned'+
    (nextBadge?' · Next badge at '+nextBadge.threshold+' attempts':'')+'</p></div>'+btn('View my collection','collection')+'</aside>'+
+   '<fieldset class="tutorial-pace"><legend>Tutorial pace</legend>'+
+   '<p class="fine">Choose how much practice you want. You can change this any time.</p>'+
+   '<div class="pace-options">'+
+   btn('<strong>Step by step</strong><span>More warm-ups and practice examples</span>','pace-guided','',
+       'aria-pressed="'+(pace==='guided')+'"')+
+   btn('<strong>Quick review</strong><span>Fewer practice steps</span>','pace-quick','',
+       'aria-pressed="'+(pace==='quick')+'"')+'</div></fieldset>'+
    '<section class="dashboard-grid" aria-label="Chapter sections">'+cards+'</section>'+
    '<section class="panel dashboard-review"><div><h2>Chapter review</h2><p class="fine">Summary and ten Checkpoint questions</p></div>'+btn('Open chapter review','openchapter-7')+'</section>';
 }

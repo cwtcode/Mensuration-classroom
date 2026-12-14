@@ -8,6 +8,7 @@ let remoteConflict = null;
 let connectionMessage = '';
 let connectedLocked = false;
 let passwordRequired = false;
+let entryState = 'checking';
 
 // A student who still uses a temporary password cannot close the dialog.
 function closeDialog(){
@@ -164,13 +165,29 @@ function connectionPanel(){
       btn('Change password','password-change')+btn('Sign out','student-logout')+'</div>');
     return;
   }
-  modal('Sign in to your class','<p>Enter the username and password your teacher gave you to save progress across devices. Your teacher can see completed activities and mastery by section.</p>'+
-    '<form id="student-login" class="join-form"><label for="student-username">Username</label>'+
-    '<input class="field" id="student-username" type="text" required maxlength="40" autocomplete="username" autocapitalize="none" spellcheck="false">'+
+  if(!connectedStudent){render();return}
+  modal('Sign in to your class',studentLoginForm());
+}
+
+function studentLoginForm(){
+  return '<form id="student-login" class="join-form"><label for="student-username">Username</label>'+
+    '<input class="field" id="student-username" name="username" type="text" required maxlength="40" autocomplete="username" autocapitalize="none" spellcheck="false">'+
     '<label for="student-password">Password</label>'+
-    '<input class="field" id="student-password" type="password" required maxlength="128" autocomplete="current-password">'+
-    '<p role="status" id="join-status"></p><button class="main" type="submit">Sign in</button></form>'+
-    '<p class="fine"><a href="/login">Student sign-in page</a> · <a href="/teacher">Teacher dashboard</a> · <a href="/mensuration-iii.html">Download offline workbook</a></p>');
+    '<input class="field" id="student-password" name="password" type="password" required maxlength="128" autocomplete="current-password">'+
+    '<p role="status" id="join-status"></p><button class="main" type="submit">Sign in</button></form>';
+}
+function studentEntry(){
+  const checking=entryState==='checking';
+  const intro=entryState==='teacher'?'You’re signed in as a teacher. Sign in with a student account to open the student dashboard.':
+    'Use the username and password your teacher gave you.';
+  return '<header class="top"><div class="bar"><div class="brand">Mensuration <i>(III)</i></div>'+
+    '<nav aria-label="Site"><a href="/teacher">Teacher dashboard</a></nav></div></header>'+
+    '<main class="wrap entry-wrap" id="main"><section class="entry-panel"><p class="kicker">OJM 3B / Chapter 10</p>'+
+    '<h1>Student sign-in</h1>'+
+    (checking?'<p role="status">Checking your sign-in…</p>':'<p>'+intro+'</p>'+
+    (entryState==='unavailable'?'<p class="callout" role="status">The class server is unavailable. You can retry or use the offline workbook.</p>':'')+
+    studentLoginForm()+'<p class="fine">Forgot your password? Ask your teacher to reset it.</p>')+
+    '<p class="fine"><a href="/mensuration-iii.html">Download offline workbook</a></p></section></main>';
 }
 
 function passwordPanel(force){
@@ -221,7 +238,7 @@ async function changePassword(form){
   try{
     await classroomApi('password','POST',{currentPassword:current,newPassword:next});
     passwordRequired = false;
-    if(!connectedStudent) connectStudent(await classroomApi('progress'));
+    if(!connectedStudent){connectStudent(await classroomApi('progress'));return}
     connectionMessage = 'Password changed';
     connectionPanel();
     return;
@@ -251,23 +268,24 @@ async function studentLogout(){
       p = db.users[db.active];
     }
   } catch (_) {}
-  setDraft(true);
+  entryState='sign-in';
+  closeDialog();
   render();
-  connectionPanel();
+  $('#student-username')?.focus();
 }
 
 async function initializeConnected(){
-  if(!connectedEdition) return;
+  if(!connectedEdition)return;
   try{
-    const session = await classroomApi('session');
+    const session=await classroomApi('session');
+    entryState=session.role==='teacher'?'teacher':'sign-in';
     if(session.role==='student'){
-      if(session.mustChange){ passwordPanel(true); return; }
+      if(session.mustChange){render();passwordPanel(true);return}
       connectStudent(await classroomApi('progress'));
       return;
     }
-    if(session.role==='teacher'){ closeDialog(); return; }
-  } catch (_) {}
-  connectionPanel();
+  }catch(_){entryState='unavailable'}
+  render();
 }
 
 function connectedAction(action){

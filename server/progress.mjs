@@ -51,8 +51,10 @@ function cleanAttempt(raw,sessions,hintOnly=false){
 }
 
 export function cleanProgress(raw){
-  const data=fields(raw,'sec pos unlock events hints facts sessions sessionDays state lastRoute lastSection finished');
+  const data=fields(raw,'sec pos unlock events hints facts sessions sessionDays state lastRoute lastSection finished tutorialPace');
   if(!integer(data.sec,0,7)) invalid();
+  data.tutorialPace??='guided';
+  if(!['guided','quick'].includes(data.tutorialPace)) invalid();
   for(const key of ['pos','unlock']) sectionMap(data[key],(index,val)=>integer(val,0,lessons[index].length-1));
   if(Object.entries(data.pos).some(([key,index])=>index>(data.unlock[key]||0))) invalid();
   data.finished=sectionMap(data.finished??{},(_,value)=>bool(value));

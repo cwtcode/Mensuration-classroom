@@ -169,7 +169,11 @@ def section_map(data, value_check):
 
 
 def clean_progress(raw):
-    data = fields(raw, "sec pos unlock events hints facts sessions sessionDays state lastRoute lastSection finished")
+    data = fields(raw, "sec pos unlock events hints facts sessions sessionDays state lastRoute lastSection finished tutorialPace")
+    if data.get("tutorialPace") is None:
+        data["tutorialPace"] = "guided"
+    if data["tutorialPace"] not in ("guided", "quick"):
+        raise ValueError("Invalid tutorial pace.")
     sec = data.get("sec")
     if not integer(sec, 0, 7):
         raise ValueError("Invalid chapter.")

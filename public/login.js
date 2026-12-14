@@ -273,6 +273,6 @@ el('sign-out').addEventListener('click', async () => {
     if(session.role === 'teacher'){ show('teacher'); status('Signed in as a teacher.'); return; }
     showSignIn('');
   } catch(_){
-    showSignIn('The workbook server is unavailable. You can still open the workbook without signing in.', true);
+    showSignIn('The workbook server is unavailable. You can download the offline workbook.', true);
   }
 })();

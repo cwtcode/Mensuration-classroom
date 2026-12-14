@@ -38,13 +38,18 @@ function inputs(s,r){
 function stepInfo(s,r){
  if(isRecalling())return ['Return to your saved step after recall',retrieval.phase==='why'?2:1,2];
  if(s.quiz)return ['Question '+s.quiz+' of '+sectionQuizzes[s.sec].length,s.quiz,sectionQuizzes[s.sec].length];
+ if(s.sec<7&&tutorialPace()==='quick'&&!retry){
+  const plan=tutorialSteps(s.sec);
+  const position=plan.indexOf(s)+1;
+  return ['Quick review · Step '+position+' of '+plan.length,position,plan.length];
+ }
  if(s.sec===3){
  let n=r===tri?(s.kind==='question'&&s.seq<=3?1:2):r===cv?2:r===curved?(s.kind==='question'?(s.seq<=3?3:s.seq===4?4:5):['card','why'].includes(s.kind)?6:7):r===ct?(s.kind==='recall'||s.kind==='retell'||s.label?9:8):9;
  return ['Section 10.3, step '+n+' of 9',n,9]}
  if(s.kind==='question'&&!s.label&&r)return [secLabel(s.sec)+', step '+s.seq+' of '+(r.steps.length+1),s.seq,r.steps.length+1];
  if(s.kind==='why'||s.kind==='card')return [secLabel(s.sec)+', step '+(r.steps.length+1)+' of '+(r.steps.length+1),r.steps.length+1,r.steps.length+1];
  if(s.kind==='build'||s.kind==='memory')return [secLabel(s.sec)+' · Formula Builder, L'+s.level+' of 4',s.level,4];
- return [secLabel(s.sec)+', step '+(s.i+1)+' of '+lessons[s.sec].length,s.i+1,lessons[s.sec].length]}
+ return [secLabel(s.sec)+', step '+(s.i+1)+' of '+quizStarts[s.sec],s.i+1,quizStarts[s.sec]]}
 function confirmation(s,r){if(s.kind==='memory')return '<div class="feedback"><div>You have just written:</div><div class="formula">'+esc(canonical(r))+'</div><div class="fine">Your version · '+esc(answer)+'</div></div>';
  let w=s.q?.why||(isWhy(s.kind)?(s.kind==='card'?'This picture fits the cause chain.':r.after):s.kind==='build'||s.kind==='rebuild'?tokenMeta(r.tokens[s.slot])[1]+'.':'You rebuilt the relation from the picture.');
  return '<div class="feedback" role="status">'+ic('check')+' <b>Why</b> · '+esc(w)+'</div>'}
@@ -64,7 +69,9 @@ function renderLearn(){let s=st(),r=route(),pic=stepVisual(),[strip,idx,total]=s
  '<div class="actions">'+(draft.passed?btn((retry?'Return to progress':isRecalling()&&s.kind==='spiralwhy'?'Resume lesson':s.quiz&&s.quiz===sectionQuizzes[s.sec].length?'Finish quiz':'Next')+' '+ic('next'),'next','main'):btn('Check '+ic('check'),'check','main')+btn(ic('bulb')+' Show me one small hint','hint','hint',draft.hint>=3?'disabled':''))+'</div></div></section>'+
  '<div class="below">'+btn(ic('back')+' I’m lost, go back one step','back')+btn(ic('tools')+' Picture checks','verify')+'</div>'}
 function header(){let classAvail=db.settings.classOn&&!project;return '<header class="top"><div class="bar"><div class="brand"><svg class="logo" viewBox="0 0 44 44" aria-hidden="true"><path fill="#b6d1aa" d="M2 32 16 7l7 12-8 13Z"/><path fill="#e5ac72" d="m17 33 12-21 13 21Z"/><path d="m29 12 1 21" fill="none" stroke="#8c6b43"/><path fill="none" stroke="#f4efce" stroke-width="1.4" d="M3 36h38"/></svg>Mensuration <span style="font-style:italic">(III)</span></div><nav aria-label="Workspace">'+btn(ic('path')+' <span class="navtxt">Dashboard</span>','home',tab==='home'?'active':'','aria-label="Dashboard"')+btn(ic('chart')+' <span class="navtxt">My progress</span>','progress',tab==='progress'?'active':'','aria-label="My progress"')+(classAvail?btn(ic('class')+' <span class="navtxt">Class</span>','class',tab==='class'?'active':'','aria-label="Class"'):'')+btn(ic('menu'),'menu','menu','aria-label="Open workbook menu"')+'</nav></div></header>'}
-function render(){document.body.classList.toggle('projection',project);if(tab==='class'&&!db.settings.classOn)tab='home';
+function render(){
+ if(connectedEdition&&!connectedStudent){$('#app').innerHTML=studentEntry();return}
+ document.body.classList.toggle('projection',project);if(tab==='class'&&!db.settings.classOn)tab='home';
  $('#app').innerHTML=header()+'<main class="wrap" id="main">'+(tab==='learn'?renderLearn():tab==='home'?studentDashboard():tab==='progress'?progressPage():classPage())+'<footer class="foot"><span class="'+(storeOk?'':'storage')+'">'+ic('save')+(storeOk?'Saved on this device':'Device storage unavailable · this session only')+'</span><nav>'+connectionIndicator()+btn('Chapter map','library')+btn('Glossary','glossary')+'</nav></footer></main>';if(tab==='learn')setPicture()}
 function modal(title,html){const d=$('#dialog');d.innerHTML='<div class="dialogtop"><h2 id="dialogtitle">'+esc(title)+'</h2>'+btn(ic('close'),'close','quiet','aria-label="Close dialog"')+'</div><div class="dialogbody">'+html+'</div>';if(!d.open)d.showModal();d.scrollTop=0}
 function closeDialog(){if($('#dialog').open)$('#dialog').close()}
@@ -83,7 +90,8 @@ function sectionQuizLink(sec){
  return btn('Section quiz <small>'+count+' / '+total+' complete</small>','quiz-'+sec);
 }
 function chapter(s){let rs=inSec(s);if(s===7){if(!routes.every(r=>getFact(r.id).l4)){startAt(7);return}modal('Chapter summary','<p class="fine">Chapter Summary · pp. 10.66–10.67</p>'+chapterNotes.map(([t,n])=>'<details><summary>'+esc(t)+'</summary><p>'+esc(n)+'</p></details>').join('')+'<h3>Retell a derivation</h3><div class="listing">'+routes.map(r=>btn(esc(r.name)+' '+ic('repeat'),'retry-'+r.sec+'-'+lessons[r.sec].find(x=>x.r===r.id&&x.kind==='retell').i)).join('')+'</div>'+btn('Start the ten Checkpoint questions','section-7','main'));return}
- modal(secLabel(s)+' · '+sections[s],'<p>Choose '+(s===0?'the first recall step':'a part you have reached')+'.</p><div class="listing">'+(rs.length?rs.map(r=>{let i=lessons[s].findIndex(x=>x.r===r.id),open=i<=(p.unlock[s]||0);return btn(esc(r.name)+'<small>'+(open?'Open':'Later in this section')+'</small>','jump-'+s+'-'+i,'',open?'':'disabled')}).join(''):'')+sectionQuizLink(s)+'</div>'+btn((p.pos[s]?'Resume':'Start')+' tutorial','section-'+s,'main')+(s===5?'<details><summary>✂ The mathematics of A4 paper</summary><p>Fold A4 in half to make two similar A5 sheets. One A5 has half the area. What is the ratio of their longer sides?</p>'+btn('Check the paper fold','paper')+'</details>':''))}
+ const plan=tutorialSteps(s);
+ modal(secLabel(s)+' · '+sections[s],'<p>Choose '+(s===0?'the first recall step':'a part you have reached')+'.</p><div class="listing">'+(rs.length?rs.map(r=>{let i=plan.find(x=>x.r===r.id).i,open=i<=(p.unlock[s]||0);return btn(esc(r.name)+'<small>'+(open?'Open':'Later in this section')+'</small>','jump-'+s+'-'+i,'',open?'':'disabled')}).join(''):'')+sectionQuizLink(s)+'</div>'+btn((p.pos[s]?'Resume':'Start')+' tutorial','section-'+s,'main')+(s===5?'<details><summary>✂ The mathematics of A4 paper</summary><p>Fold A4 in half to make two similar A5 sheets. One A5 has half the area. What is the ratio of their longer sides?</p>'+btn('Check the paper fold','paper')+'</details>':''))}
 function menu(){modal('Workbook settings','<div class="listing">'+btn('Chapter map '+ic('book'),'library')+btn('Glossary','glossary')+(connectedStudent?connectionIndicator():btn('Student code <small>'+db.active+'</small>','codes'))+btn('Download progress backup','progress-backup')+btn('Number display <small>'+(db.settings.mode==='pi'?'In terms of π':'3 significant figures')+'</small>','mode')+btn('Class participation <small>'+(p.optout?'Opted out':'Available')+'</small>','privacy')+(project?btn('Export class snapshot','exportjson')+btn('Leave projection mode','project'):btn('Teacher area','teacher'))+'</div>')}
 function gloss(){modal('Textbook glossary','<div class="gloss">'+glossary.map(([a,b])=>'<div><span>'+a+'</span><span lang="zh-Hant">'+b+'</span></div>').join('')+'</div>')}
 function choose(i){let s=st();if(draft.passed)return;answer=optionList()[i];if(answer===undefined)return;draft.notice='';sync();render();let b=document.querySelector('[data-act="choice-'+i+'"]');b?.focus({preventScroll:true})}

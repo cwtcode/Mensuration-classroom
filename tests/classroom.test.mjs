@@ -116,7 +116,7 @@ test('student accounts, passwords and class ownership',async t=>{
   const firstQuiz=lessons[1].find(step=>step.quiz===1);
   const quizAttempt={...baseAttempt,...firstQuiz,step:lessons[1].indexOf(firstQuiz)};
   const progress={
-    sec:1,pos:{1:1},unlock:{1:1},sessions:1,sessionDays:['2026-12-14'],
+    sec:1,tutorialPace:'quick',pos:{1:1},unlock:{1:1},sessions:1,sessionDays:['2026-12-14'],
     lastRoute:'',lastSection:'',facts:{},finished:{},hints:[],
     events:[{...baseAttempt,answer:'private first draft'},quizAttempt],
     state:{key:'1.1',fail:0,hint:0,value:0,text:'private second draft'},
@@ -131,6 +131,7 @@ test('student accounts, passwords and class ownership',async t=>{
   const record=(await call('/api/progress',{token:otherDevice.token})).data;
   assert.equal(record.revision,1);
   assert.equal(record.progress.pos[1],1);
+  assert.equal(record.progress.tutorialPace,'quick');
   assert.equal(record.progress.state.passed,false);
   assert.doesNotMatch(JSON.stringify(record),/private|answer/);
   assert.equal((await save(otherDevice.token,id,1,{importBackup:true})).status,400);

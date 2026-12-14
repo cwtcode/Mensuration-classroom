@@ -17,16 +17,22 @@ const meta={
 };
 function tokenMeta(t){return meta[t]||[t,t.includes('volume')?'Space inside this pointed solid':'Area of this part of the surface',t.includes('volume')?'cm³':'cm²']}
 function add(sec,r,kind,details={}){let list=lessons[sec];list.push({...details,sec,r:r?.id||'',kind,i:list.length,key:sec+'.'+list.length,level:details.level||0})}
-prep.forEach((x,i)=>add(0,null,'question',{q:x,label:'Pre-learning',source:'Pre-learning · p. 10.2'}));
+// Quick pace keeps the explanation and every Formula Builder level. The shorter path
+// omits selected warm-ups and additional transfer examples without changing activity IDs.
+const extraWarmups={
+ height:[4],pyr:[3,4],pnet:[2,3],tri:[5],cv:[2,5],curved:[3],ct:[3,4],
+ sv:[3,4],sa:[2,5],hemi:[3,4],ar:[3,4],vr:[1,2],fv:[3,4],fc:[5],ft:[2,5],
+};
+prep.forEach((x,i)=>add(0,null,'question',{q:x,label:'Pre-learning',source:'Pre-learning · p. 10.2',guidedOnly:i===3}));
 for(const r of routes){
- r.steps.forEach((x,i)=>add(r.sec,r,'question',{q:x,seq:i+1}));
+ r.steps.forEach((x,i)=>add(r.sec,r,'question',{q:x,seq:i+1,guidedOnly:extraWarmups[r.id]?.includes(i+1)}));
  for(let i=0;i<3;i++)add(r.sec,r,'card',{slot:i});
  add(r.sec,r,'why');
  r.tokens.forEach((t,i)=>add(r.sec,r,'build',{level:1,slot:i}));
  add(r.sec,r,'build',{level:2,slot:r.tokens.findIndex(t=>['×','+','−','²','³','from the vertex'].includes(t))});
  r.tokens.forEach((t,i)=>add(r.sec,r,'build',{level:3,slot:i}));
  add(r.sec,r,'memory',{level:4});
- (practice[r.id]||[]).forEach(x=>add(r.sec,r,'question',{q:x,level:3,label:'Transfer practice'}));
+ (practice[r.id]||[]).forEach(x=>add(r.sec,r,'question',{q:x,level:3,label:'Transfer practice',guidedOnly:true}));
  add(r.sec,r,'retell',{level:4});add(r.sec,r,'recall',{level:4});
 }
 checks.forEach(([pic,text,yes,why],i)=>add(7,null,'question',{q:pick(pic,text,[yes?'Correct':'Incorrect',yes?'Incorrect':'Correct'],why),level:4,label:'Checkpoint '+(i+1),source:'Checkpoint · p. 10.68'}));
@@ -41,11 +47,11 @@ const dbkey='ojm.mensuration.workbook.3';
 const today=()=>new Date().toLocaleDateString('en-CA');
 function weekOf(date=new Date()){let d=new Date(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate()));d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));let y=d.getUTCFullYear(),n=Math.ceil((((d-new Date(Date.UTC(y,0,1)))/86400000)+1)/7);return y+'-W'+String(n).padStart(2,'0')}
 function lastWeek(){let d=new Date();d.setDate(d.getDate()-7);return weekOf(d)}
-function profile(){return {sec:1,pos:{},unlock:{},events:[],hints:[],facts:{},sessions:0,sessionDays:[],state:null,optout:false,overrides:{},lastRoute:'',lastSection:'',assigned:false}}
+function profile(){return {sec:1,tutorialPace:'guided',pos:{},unlock:{},events:[],hints:[],facts:{},sessions:0,sessionDays:[],state:null,optout:false,overrides:{},lastRoute:'',lastSection:'',assigned:false}}
 const freshDB=()=>({v:3,active:'S01',users:{S01:profile()},snap:[],settings:{classOn:false,paused:false,pin:'',errors:false,demo:false,mode:'pi'}});
 let db,storeOk=true;try{db=JSON.parse(localStorage.getItem(dbkey))}catch(e){storeOk=false}
 if(!db||db.v!==3||!db.users?.[db.active])db=freshDB();
-let p=db.users[db.active],tab='home',activeQuiz=null,teacher=false,project=false,overlay=null,retry=null,retrieval=null,answer='',uiValue=0,draft={},reviewInfo='',pending='',guide='',whyCards=null;
+let p=db.users[db.active],tab='home',activeQuiz=null,reviewTutorial=false,teacher=false,project=false,overlay=null,retry=null,retrieval=null,answer='',uiValue=0,draft={},reviewInfo='',pending='',guide='',whyCards=null;
 const save=()=>{if(connectedStudent){scheduleConnectedSave();return}try{localStorage.setItem(dbkey,JSON.stringify(db));storeOk=true}catch(e){storeOk=false}};
 function getFact(id){return p.facts[id]||(p.facts[id]={why:false,l4:false,retell:false,recall:false})}
 function flags(s){let fs=inSec(s).map(r=>getFact(r.id));return {why:fs.length>0&&fs.every(f=>f.why),l4:fs.length>0&&fs.every(f=>f.l4),complete:fs.length>0&&fs.every(f=>f.retell&&f.recall)}}
@@ -80,15 +86,37 @@ function openActivity(restore=false){
  setDraft(restore);
  render();
 }
+function tutorialPace(){return p.tutorialPace==='quick'?'quick':'guided'}
+function tutorialSteps(sec){
+ const steps=lessons[sec].slice(0,quizStarts[sec]);
+ return tutorialPace()==='quick'?steps.filter(step=>!step.guidedOnly):steps;
+}
+function setTutorialPace(pace){
+ if(!['guided','quick'].includes(pace)||pace===tutorialPace())return;
+ p.tutorialPace=pace;
+ save();
+ render();
+ document.querySelector('[data-act="pace-'+pace+'"]')?.focus();
+}
 function startAt(s,i=null,asRetry=false){
  if(i!==null&&lessons[s][i]?.quiz)return startSectionQuiz(s,i,asRetry);
- activeQuiz=null;
- if(retrieval){openActivity();return}
  if(s===7&&!routes.every(r=>getFact(r.id).l4)){
   modal('Chapter review','<p>Write each section’s formulas at L4 to unlock the chapter summary and Checkpoint.</p>');
   return;
  }
- let n=Math.min(i??(p.pos[s]||0),p.unlock[s]||0,tutorialLast(s));
+ activeQuiz=null;
+ const plan=tutorialSteps(s);
+ const unlocked=p.unlock[s]||0;
+ const correct=new Set(completed(p,s).map(event=>event.key));
+ reviewTutorial=i!==null||plan.every(step=>correct.has(step.key));
+ const target=i??(reviewTutorial?plan[0].i:plan.find(step=>!correct.has(step.key)).i);
+ let n=Math.min(target,unlocked,tutorialLast(s));
+ const inPlan=plan.includes(lessons[s][n]);
+ if(!asRetry&&(!inPlan||(i===null&&n<target&&correct.has(lessons[s][n].key)))){
+  const nextStep=plan.find(step=>step.i>n);
+  if(nextStep&&(nextStep.i<=unlocked||n===unlocked)){n=nextStep.i;p.unlock[s]=Math.max(unlocked,n)}
+  else n=plan.findLast(step=>step.i<=n)?.i??plan[0].i;
+ }
  const targetStep=lessons[s][n];
  if(['memory','recall'].includes(targetStep.kind)&&!getFact(targetStep.r).why){
   n=lessons[s].findIndex(t=>t.r===targetStep.r&&t.kind==='why');
@@ -130,10 +158,14 @@ function next(){
   }else if(retrieval.phase==='write')retrieval.phase='why';
   else retrieval=null;
  }else if(retry){endActivity('progress');return}
- else if(s.i<tutorialLast(s.sec)){
-  p.pos[s.sec]=s.i+1;
-  p.unlock[s.sec]=Math.max(p.unlock[s.sec]||0,s.i+1);
- }else{
+ else{
+  const correct=new Set(completed(p,s.sec).map(event=>event.key));
+  const nextStep=tutorialSteps(s.sec).find(step=>step.i>s.i&&(reviewTutorial||!correct.has(step.key)));
+  if(nextStep){
+   p.pos[s.sec]=nextStep.i;
+   p.unlock[s.sec]=Math.max(p.unlock[s.sec]||0,nextStep.i);
+   setDraft(true);render();return;
+  }
   const lastRoute=inSec(s.sec).at(-1);
   if(lastRoute)p.lastSection=lastRoute.id;
   p.finished??={};
@@ -159,8 +191,11 @@ function previous(){
    modal('A smaller step','<p>Use the picture and the shuffled pieces to rebuild this formula.</p>'+btn('Rebuild with tokens','spiral-rebuild','main'));
    return;
   }
- }else if(current().i>0)p.pos[p.sec]=current().i-1;
- else{library();return}
+ }else{
+  const previousStep=tutorialSteps(p.sec).findLast(step=>step.i<current().i);
+  if(!previousStep){library();return}
+  p.pos[p.sec]=previousStep.i;
+ }
  setDraft();
  render();
 }

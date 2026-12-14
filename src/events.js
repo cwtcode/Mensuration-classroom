@@ -5,6 +5,7 @@ function action(a){
  if(a.startsWith('reward-download-'))return exportReward(a.slice('reward-download-'.length));
  if(a.startsWith('reward-share-'))return exportReward(a.slice('reward-share-'.length),true);
  let parts=a.split('-'),key=parts[0],n=Number(parts[1]),m=Number(parts[2]);
+ if(key==='pace')return setTutorialPace(parts[1]);
  if(key==='choice')return choose(n);if(key==='section')return startAt(n);if(key==='openchapter')return chapter(n);if(key==='quiz')return startSectionQuiz(n);if(key==='retry')return startAt(n,m,true);if(key==='jump')return startAt(n,m);
  if(key==='verify'&&parts.length>1)return verifier(n);if(key==='vanswer'&&verifyState){let {j,h}=verifyState;return verifier(n,j,m===0?chains[n][j][3]:'Not yet — try a smaller step',m===0,h)}
  if(key==='vnext'&&verifyState?.ok)return verifier(verifyState.i,verifyState.j+1);if(key==='vback'&&verifyState?.j)return verifier(verifyState.i,verifyState.j-1);if(key==='vhint'&&verifyState)return verifier(verifyState.i,verifyState.j,'',false,Math.min(3,verifyState.h+1));
@@ -43,7 +44,8 @@ document.addEventListener('drop',e=>{if(e.target.closest('[data-drop]')){e.preve
 $('#importfile').addEventListener('change',e=>importFile(e.target.files[0]));
 $('#dialog').addEventListener('click',e=>{if(e.target===$('#dialog')){let b=e.target.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeDialog()}});
 $('#progress-file').addEventListener('change',e=>importConnectedProgress(e.target.files[0]));
-startSession();setDraft(true);render();initializeConnected();
+if(!connectedEdition){startSession();setDraft(true)}
+render();initializeConnected();
 let dragState=null;
 document.addEventListener('pointerdown',e=>{let el=e.target.closest('#drawing[data-drag]'),input=$('#picturecontrol');if(!el||!input)return;dragState={el,input,start:e.clientX,y:e.clientY,value:Number(input.value)};el.setPointerCapture(e.pointerId)});
 document.addEventListener('pointermove',e=>{if(!dragState)return;let {el,input,start,y,value}=dragState;let amount=(el.dataset.drag==='cut'?e.clientY-y:e.clientX-start)*460/el.clientWidth;input.value=String(value+amount);input.dispatchEvent(new Event('input',{bubbles:true}))});
