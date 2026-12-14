@@ -21,8 +21,15 @@
 
 [[redirects]]
   from = "/login"
-  to = "/login.html"
+  to = "/index.html"
   status = 200
+  force = true
+
+[[redirects]]
+  from = "/login.html"
+  to = "/index.html"
+  status = 200
+  force = true
 
 [[redirects]]
   from = "/api/*"

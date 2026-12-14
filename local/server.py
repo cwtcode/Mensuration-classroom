@@ -670,7 +670,8 @@ class Handler(BaseHTTPRequestHandler):
             "/teacher":("teacher.html","text/html; charset=utf-8"),
             "/teacher.js":("teacher.js","text/javascript; charset=utf-8"),
             "/teacher.css":("teacher.css","text/css; charset=utf-8"),
-            "/login":("login.html","text/html; charset=utf-8"),
+            "/login":("mensuration-iii.html","text/html; charset=utf-8"),
+            "/login.html":("mensuration-iii.html","text/html; charset=utf-8"),
             "/login.js":("login.js","text/javascript; charset=utf-8"),
             "/login.css":("login.css","text/css; charset=utf-8"),
             "/mensuration-iii.html":("mensuration-iii.html","text/html; charset=utf-8"),
@@ -688,7 +689,7 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/mensuration-iii.html" or route == "/download/backend":
                 extra["Content-Disposition"] = f'attachment; filename="{name}"'
             content = file.read_bytes()
-            if route == "/":
+            if route in ("/", "/login", "/login.html"):
                 content = content.replace(b'<html lang="en">', b'<html lang="en" data-connected>', 1)
             return self.send_content(200, content, mime, extra)
         except HttpError as error:
