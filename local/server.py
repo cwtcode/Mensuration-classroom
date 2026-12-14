@@ -25,6 +25,7 @@ SESSION_SECONDS = 14 * 86400
 LOCK_AFTER = 5
 TEMP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
 WRONG_CREDENTIALS = "Check your username and password."
+ADMIN_OWNER = "$admin"
 STUDENTS_TABLE = (
     "CREATE TABLE students(id INTEGER PRIMARY KEY, classroom INTEGER NOT NULL REFERENCES classes(id),"
     " code TEXT NOT NULL, username TEXT, username_key TEXT UNIQUE, password TEXT,"
@@ -34,6 +35,7 @@ STUDENTS_TABLE = (
 )
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS teachers(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, secret TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS site_admin(id INTEGER PRIMARY KEY CHECK (id=1), credential TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS classes(id INTEGER PRIMARY KEY, teacher INTEGER NOT NULL REFERENCES teachers(id), label TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, role TEXT NOT NULL, account INTEGER NOT NULL, expires INTEGER NOT NULL);
 """
@@ -133,6 +135,15 @@ def initialize(path):
     with database(path) as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
+        teacher_columns = {row["name"] for row in db.execute("PRAGMA table_info(teachers)")}
+        for name, kind in (("username", "TEXT"), ("username_key", "TEXT"), ("password", "TEXT"),
+                           ("must_change", "INTEGER NOT NULL DEFAULT 1"), ("failed", "INTEGER NOT NULL DEFAULT 0"),
+                           ("locked_until", "INTEGER")):
+            if name not in teacher_columns:
+                db.execute(f"ALTER TABLE teachers ADD COLUMN {name} {kind}")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS teachers_username_key ON teachers(username_key)")
+        if "credential" not in {row["name"] for row in db.execute("PRAGMA table_info(sessions)")}:
+            db.execute("ALTER TABLE sessions ADD COLUMN credential TEXT")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(students)")}
         if "username" in columns:
             return
@@ -323,6 +334,14 @@ class Handler(BaseHTTPRequestHandler):
         token = cookies.get("workbook_session")
         row = db.execute("SELECT * FROM sessions WHERE token=? AND expires>?",
                          (digest(token.value if token else ""), int(time.time()))).fetchone()
+        if row and row["role"] == "teacher":
+            teacher = db.execute("SELECT password,must_change FROM teachers WHERE id=?", (row["account"],)).fetchone()
+            row = {**dict(row), "must_change":bool(teacher["must_change"])} if teacher and teacher["password"] and (
+                digest(teacher["password"]) == row["credential"]) else None
+        if row and row["role"] == "admin":
+            admin = db.execute("SELECT credential FROM site_admin WHERE id=1").fetchone()
+            if not admin or admin["credential"] != row["credential"]:
+                row = None
         if role and (not row or row["role"] != role):
             raise HttpError(401 if not row else 403, "Sign in with the appropriate account.")
         return row
@@ -331,39 +350,53 @@ class Handler(BaseHTTPRequestHandler):
         secure = "; Secure" if self.server.secure_cookie else ""
         return {"Set-Cookie": f"workbook_session={token}; Path=/; Max-Age={age}; HttpOnly; SameSite=Strict{secure}"}
 
+    def staff_session(self, db, role=None):
+        account = self.session(db, role)
+        if not account or account["role"] not in ("admin", "teacher"):
+            raise HttpError(403 if account else 401, "Sign in with the appropriate account.")
+        if account["role"] == "teacher" and account["must_change"]:
+            raise HttpError(403, "Set a new password before opening the classroom dashboard.")
+        return account
+
     def login(self, db, data):
         role = data.get("role")
-        if role == "teacher":
+        credential = None
+        if role == "admin":
             key = data.get("key")
-            if not isinstance(key, str) or len(key) > 128:
-                raise HttpError(401, "Check your access key.")
-            account = db.execute("SELECT id FROM teachers WHERE secret=?", (digest(key.strip()),)).fetchone()
-            if not account:
-                raise HttpError(401, "Check your access key.")
-            account_id, must_change = account["id"], False
-        elif role == "student":
+            admin = db.execute("SELECT credential FROM site_admin WHERE id=1").fetchone()
+            if not isinstance(key, str) or len(key) > 128 or not admin or not hmac.compare_digest(
+                    digest(key.strip()), admin["credential"]):
+                raise HttpError(401, "Check your admin access key.")
+            account_id, must_change, credential = 1, False, admin["credential"]
+        elif role in ("teacher", "student"):
             username, password = clean_username(data.get("username")), data.get("password")
-            if not username or len(username) > 40 or not isinstance(password, str) or not password or len(password) > 128:
+            if not valid_username(username) or not isinstance(password, str) or not password or len(password) > 128:
                 raise HttpError(401, WRONG_CREDENTIALS)
-            student = db.execute("SELECT id, password, must_change, failed, locked_until FROM students WHERE username_key=?",
+            table = "teachers" if role == "teacher" else "students"
+            db.execute("BEGIN IMMEDIATE")
+            account = db.execute(f"SELECT id, password, must_change, failed, locked_until FROM {table} WHERE username_key=?",
                                  (username_key(username),)).fetchone()
-            if not student or not student["password"]:
+            if not account or not account["password"]:
+                db.rollback()
                 spend_time_on_unknown_user(password)
                 raise HttpError(401, WRONG_CREDENTIALS)
             now = int(time.time())
-            locked_until = student["locked_until"] or 0
+            locked_until = account["locked_until"] or 0
             if locked_until > now:
+                contact = "administrator" if role == "teacher" else "teacher"
                 minutes = max(1, -(-(locked_until - now) // 60))
                 raise HttpError(429, f"Too many sign-in attempts. Wait {minutes} minute{'' if minutes == 1 else 's'},"
-                                      " or ask your teacher to reset your password.")
-            if not verify_password(password, student["password"]):
-                failed = student["failed"] + 1
-                db.execute("UPDATE students SET failed=?, locked_until=? WHERE id=?",
-                           (failed, now + lock_seconds(failed) if failed >= LOCK_AFTER else None, student["id"]))
+                                      f" or ask your {contact} to reset your password.")
+            if not verify_password(password, account["password"]):
+                failed = account["failed"] + 1
+                db.execute(f"UPDATE {table} SET failed=?, locked_until=? WHERE id=?",
+                           (failed, now + lock_seconds(failed) if failed >= LOCK_AFTER else None, account["id"]))
                 db.commit()
                 raise HttpError(401, WRONG_CREDENTIALS)
-            db.execute("UPDATE students SET failed=0, locked_until=NULL WHERE id=?", (student["id"],))
-            account_id, must_change = student["id"], bool(student["must_change"])
+            db.execute(f"UPDATE {table} SET failed=0, locked_until=NULL WHERE id=?", (account["id"],))
+            account_id, must_change = account["id"], bool(account["must_change"])
+            if role == "teacher":
+                credential = digest(account["password"])
         else:
             raise HttpError(401, WRONG_CREDENTIALS)
         old = self.session(db)
@@ -372,7 +405,8 @@ class Handler(BaseHTTPRequestHandler):
         now = int(time.time())
         db.execute("DELETE FROM sessions WHERE expires<=?", (now,))
         token = secrets.token_urlsafe(32)
-        db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (digest(token), role, account_id, now+SESSION_SECONDS))
+        db.execute("INSERT INTO sessions(token,role,account,expires,credential) VALUES (?,?,?,?,?)",
+                   (digest(token), role, account_id, now+SESSION_SECONDS, credential))
         db.commit()
         self.json({"role":role, "mustChange":must_change}, extra=self.cookie(token))
 
@@ -393,10 +427,64 @@ class Handler(BaseHTTPRequestHandler):
                 "progress":json.loads(row["progress"]) if row["progress"] else None, "savedAt":row["saved_at"]}
 
     def class_record(self, db, teacher, class_id):
-        record = db.execute("SELECT id, label FROM classes WHERE teacher=? AND id=?", (teacher, class_id)).fetchone()
+        record = db.execute("SELECT id,label FROM classes WHERE (teacher=? OR ? IS NULL) AND id=?",
+                            (teacher,teacher,class_id)).fetchone()
         if not record:
             raise HttpError(404, "Class not found.")
         return record
+
+    def teacher_accounts(self, db, route, method, data):
+        self.staff_session(db, "admin")
+        if route == "/api/teachers" and method == "GET":
+            teachers = [{"owner":str(row["id"]), "username":row["username"], "mustChange":bool(row["must_change"])}
+                        for row in db.execute("SELECT id,username,must_change FROM teachers WHERE username IS NOT NULL ORDER BY username_key")]
+            legacy = [{"owner":row["name"]} for row in db.execute(
+                """SELECT name FROM teachers WHERE username IS NULL AND name<>?
+                   AND id IN (SELECT teacher FROM classes) ORDER BY name""", (ADMIN_OWNER,))]
+            return self.json({"teachers":teachers, "legacy":legacy})
+        if route == "/api/teachers" and method == "POST":
+            username = clean_username(data.get("username"))
+            if not valid_username(username):
+                raise HttpError(400, "Each username needs 2 to 40 characters.")
+            legacy = data.get("legacyOwner", "")
+            if not isinstance(legacy, str):
+                raise HttpError(400, "Choose an existing class owner.")
+            password = temp_password(16)
+            hashed = hash_password(password)
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM teachers WHERE username_key=?", (username_key(username),)).fetchone():
+                raise HttpError(409, "This username is already assigned.")
+            if legacy:
+                row = db.execute("""SELECT id,username FROM teachers WHERE name=? AND name<>?
+                                  AND id IN (SELECT teacher FROM classes)""", (legacy,ADMIN_OWNER)).fetchone()
+                if not row:
+                    raise HttpError(404, "Class owner not found.")
+                if row["username"]:
+                    raise HttpError(409, "This class owner is already assigned.")
+                owner = row["id"]
+                db.execute("UPDATE teachers SET username=?,username_key=?,password=? WHERE id=?",
+                           (username,username_key(username),hashed,owner))
+            else:
+                owner = db.execute("INSERT INTO teachers(name,secret,username,username_key,password) VALUES (?,?,?,?,?)",
+                                   ("staff:"+secrets.token_urlsafe(18),digest(secrets.token_urlsafe(24)),
+                                    username,username_key(username),hashed)).lastrowid
+            db.commit()
+            return self.json({"owner":str(owner),"username":username,"password":password},201)
+        if route == "/api/teachers/reset-password" and method == "POST":
+            owner = data.get("owner")
+            if not isinstance(owner, str) or not re.fullmatch(r"[0-9]{1,15}",owner):
+                raise HttpError(404, "Teacher account not found.")
+            password = temp_password(16)
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT username FROM teachers WHERE id=? AND username IS NOT NULL", (owner,)).fetchone()
+            if not row:
+                raise HttpError(404, "Teacher account not found.")
+            db.execute("UPDATE teachers SET password=?,must_change=1,failed=0,locked_until=NULL WHERE id=?",
+                       (hash_password(password),owner))
+            db.execute("DELETE FROM sessions WHERE role='teacher' AND account=?", (owner,))
+            db.commit()
+            return self.json({"owner":owner,"username":row["username"],"password":password})
+        raise HttpError(404, "Page not found.")
 
     def api(self, db, route):
         method = self.command
@@ -407,7 +495,7 @@ class Handler(BaseHTTPRequestHandler):
             session = self.session(db)
             if not session:
                 return self.json({"role":None, "mustChange":False})
-            must_change = False
+            must_change = session["role"] == "teacher" and session["must_change"]
             if session["role"] == "student":
                 row = db.execute("SELECT must_change FROM students WHERE id=?", (session["account"],)).fetchone()
                 must_change = bool(row and row["must_change"])
@@ -419,19 +507,26 @@ class Handler(BaseHTTPRequestHandler):
             db.commit()
             return self.json({"ok":True}, extra=self.cookie(age=0))
         if route == "/api/password" and method == "POST":
-            account = self.session(db, "student")
-            student = db.execute("SELECT username, password FROM students WHERE id=?", (account["account"],)).fetchone()
+            db.execute("BEGIN IMMEDIATE")
+            account = self.session(db)
+            if not account or account["role"] not in ("teacher","student"):
+                raise HttpError(403 if account else 401, "Sign in with the appropriate account.")
+            table = "teachers" if account["role"] == "teacher" else "students"
+            user = db.execute(f"SELECT username, password FROM {table} WHERE id=?", (account["account"],)).fetchone()
             current, new = data.get("currentPassword"), data.get("newPassword")
-            if not student or not student["password"] or not isinstance(current, str) \
-                    or not verify_password(current, student["password"]):
+            if not user or not user["password"] or not isinstance(current, str) or len(current)>128 \
+                    or not verify_password(current, user["password"]):
                 raise HttpError(401, "Check your current password.")
-            check_new_password(new, student["username"])
-            if verify_password(new, student["password"]):
+            check_new_password(new, user["username"])
+            if verify_password(new, user["password"]):
                 raise HttpError(400, "Choose a password you have not used before.")
-            db.execute("UPDATE students SET password=?, must_change=0, failed=0, locked_until=NULL WHERE id=?",
-                       (hash_password(new), account["account"]))
-            db.execute("DELETE FROM sessions WHERE role='student' AND account=? AND token<>?",
-                       (account["account"], account["token"]))
+            hashed = hash_password(new)
+            db.execute(f"UPDATE {table} SET password=?,must_change=0,failed=0,locked_until=NULL WHERE id=?",
+                       (hashed,account["account"]))
+            db.execute("DELETE FROM sessions WHERE role=? AND account=? AND token<>?",
+                       (account["role"],account["account"],account["token"]))
+            if account["role"] == "teacher":
+                db.execute("UPDATE sessions SET credential=? WHERE token=?", (digest(hashed), account["token"]))
             db.commit()
             return self.json({"ok":True, "mustChange":False})
         if route == "/api/me" and method == "GET":
@@ -462,21 +557,43 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json({"error":"Another device saved progress.", "remote":self.student_data(db, account)}, 409)
                 db.commit()
                 return self.json({"revision":revision+1, "savedAt":saved_at})
+        if route in ("/api/teachers","/api/teachers/reset-password"):
+            return self.teacher_accounts(db,route,method,data)
         if route == "/api/classes":
-            account = self.session(db, "teacher")["account"]
+            staff = self.staff_session(db)
+            admin = staff["role"] == "admin"
             if method == "GET":
-                return self.json({"sections":SECTIONS, "classes":[dict(row) for row in db.execute(
-                    "SELECT id, label FROM classes WHERE teacher=? ORDER BY id", (account,))]})
+                if admin:
+                    rows = db.execute("""SELECT c.id,c.label,
+                        COALESCE(t.username,CASE WHEN t.name=? THEN 'Administrator' ELSE t.name END) AS owner
+                        FROM classes c JOIN teachers t ON t.id=c.teacher ORDER BY c.id""", (ADMIN_OWNER,))
+                else:
+                    rows = db.execute("SELECT id,label FROM classes WHERE teacher=? ORDER BY id", (staff["account"],))
+                return self.json({"sections":SECTIONS, "classes":[dict(row) for row in rows]})
             if method == "POST":
                 label = data.get("label")
                 if not isinstance(label, str) or not 1 <= len(label.strip()) <= 60:
-                    raise ValueError("Enter a class label up to 60 characters.")
-                created = db.execute("INSERT INTO classes(teacher,label) VALUES (?,?)", (account, label.strip()))
+                    raise HttpError(400, "Enter a class label up to 60 characters.")
+                owner = staff["account"]
+                if admin:
+                    target = data.get("owner","")
+                    if target == "":
+                        db.execute("INSERT OR IGNORE INTO teachers(name,secret) VALUES (?,?)",
+                                   (ADMIN_OWNER,digest(secrets.token_urlsafe(24))))
+                        owner = db.execute("SELECT id FROM teachers WHERE name=?", (ADMIN_OWNER,)).fetchone()["id"]
+                    else:
+                        found = db.execute("SELECT id FROM teachers WHERE id=? AND username IS NOT NULL", (target,)).fetchone() \
+                            if isinstance(target,str) and re.fullmatch(r"[0-9]{1,15}",target) else None
+                        if not found:
+                            raise HttpError(404, "Teacher account not found.")
+                        owner = found["id"]
+                created = db.execute("INSERT INTO classes(teacher,label) VALUES (?,?)", (owner,label.strip()))
                 db.commit()
                 return self.json({"id":created.lastrowid}, 201)
         match = re.fullmatch(r"/api/classes/(\d{1,12})(/students)?", route)
         if match:
-            account = self.session(db, "teacher")["account"]
+            staff = self.staff_session(db)
+            account = None if staff["role"] == "admin" else staff["account"]
             class_id = int(match[1])
             record = self.class_record(db, account, class_id)
             if method == "GET" and not match[2]:
@@ -513,7 +630,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"students":students}, 201)
         account_match = re.fullmatch(r"/api/classes/(\d{1,12})/students/([A-Za-z0-9]{1,12})/account", route)
         if account_match and method == "POST":
-            account = self.session(db, "teacher")["account"]
+            staff = self.staff_session(db)
+            account = None if staff["role"] == "admin" else staff["account"]
             class_id, code = int(account_match[1]), account_match[2]
             self.class_record(db, account, class_id)
             renaming = data.get("username") is not None
@@ -548,6 +666,7 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         assets = {
             "/":("mensuration-iii.html","text/html; charset=utf-8"),
+            "/admin":("teacher.html","text/html; charset=utf-8"),
             "/teacher":("teacher.html","text/html; charset=utf-8"),
             "/teacher.js":("teacher.js","text/javascript; charset=utf-8"),
             "/teacher.css":("teacher.css","text/css; charset=utf-8"),
@@ -590,15 +709,17 @@ def main():
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", default=3000, type=int)
     serve.add_argument("--insecure-http", action="store_true", help="Allow cookies over plain HTTP on a trusted test LAN.")
-    teacher = commands.add_parser("add-teacher")
-    teacher.add_argument("name", help="A private account label")
+    commands.add_parser("add-admin", help="Set up the first administrator access key.")
     args = parser.parse_args()
     args.db.parent.mkdir(parents=True, exist_ok=True)
     initialize(args.db)
-    if args.command == "add-teacher":
+    if args.command == "add-admin":
         key = secrets.token_urlsafe(24)
         with database(args.db) as db:
-            db.execute("INSERT INTO teachers(name,secret) VALUES (?,?)", (args.name,digest(key)))
+            try:
+                db.execute("INSERT INTO site_admin VALUES (1,?)", (digest(key),))
+            except sqlite3.IntegrityError:
+                parser.exit(1, "An administrator key is already set.\n")
         print(key)
         return
     with ThreadingHTTPServer((args.host, args.port), Handler) as server:

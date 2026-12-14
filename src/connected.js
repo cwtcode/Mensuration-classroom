@@ -179,10 +179,12 @@ function studentLoginForm(){
 }
 function studentEntry(){
   const checking=entryState==='checking';
-  const intro=entryState==='teacher'?'You’re signed in as a teacher. Sign in with a student account to open the student dashboard.':
+  const staff=['teacher','admin'].includes(entryState);
+  const admin=entryState==='admin';
+  const intro=staff?'Sign in with a student account to open the student dashboard.':
     'Use the username and password your teacher gave you.';
   return '<header class="top"><div class="bar"><div class="brand">Mensuration <i>(III)</i></div>'+
-    '<nav aria-label="Site"><a href="/teacher">Teacher dashboard</a></nav></div></header>'+
+    '<nav aria-label="Site">'+(admin?'<a href="/admin">Administrator dashboard</a>':'<a href="/teacher">Teacher dashboard</a>')+'</nav></div></header>'+
     '<main class="wrap entry-wrap" id="main"><section class="entry-panel"><p class="kicker">OJM 3B / Chapter 10</p>'+
     '<h1>Student sign-in</h1>'+
     (checking?'<p role="status">Checking your sign-in…</p>':'<p>'+intro+'</p>'+
@@ -280,7 +282,7 @@ async function initializeConnected(){
   if(!connectedEdition)return;
   try{
     const session=await classroomApi('session');
-    entryState=session.role==='teacher'?'teacher':'sign-in';
+    entryState=['teacher','admin'].includes(session.role)?session.role:'sign-in';
     if(session.role==='student'){
       if(session.mustChange){render();passwordPanel(true);return}
       connectStudent(await classroomApi('progress'));

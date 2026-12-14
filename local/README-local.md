@@ -7,17 +7,19 @@ The server gives each student a username and a one-time temporary password, and 
 Extract the ZIP and open a terminal in the `mensuration-backend` folder. Python 3.10 or later is required. There are no third-party dependencies.
 
 ```sh
-python3 server.py add-teacher teacher-1
+python3 server.py add-admin
 python3 server.py serve
 ```
 
-The first command prints a teacher access key. Keep it private. Run the command with a different account label for each teacher who needs a separate roster. Sign in at http://localhost:3000/teacher. Create a class, then type the usernames to issue. The dashboard shows each username with a one-time temporary password; download the list and give each student only their own account. A student signs in with their username and temporary password on every device, and must choose their own password the first time. Students can also sign in at http://localhost:3000/login to see their own progress by section.
+The first command prints the administrator access key. Sign in at http://localhost:3000/admin to create teacher accounts, assign new classes to teachers, and issue student accounts in any class. Use **Existing classes** when creating an account for a teacher whose classes are already in this SQLite database. Their students and progress stay with the class.
+
+Teachers use their username and temporary password at http://localhost:3000/teacher. They choose a new password at first sign-in. Teachers can create classes, add students, and monitor progress in their own classes. Give each student only their own username and temporary password. Students sign in on the homepage or at http://localhost:3000/login and choose a new password on their first visit.
 
 ## Make it available to students
 
 Host the folder on a school-approved machine under a stable HTTPS address. Keep the default secure cookies and forward HTTPS requests to the Python service on localhost. The default address is only reachable on the machine running the server. For a trusted LAN trial over plain HTTP, run `python3 server.py serve --host 0.0.0.0 --insecure-http`. Passwords travel over that network in plain HTTP.
 
-The default database is `data/workbook.sqlite3`. Store it on a persistent volume and back it up using SQLite’s backup command or API. Pass `--db /path/to/workbook.sqlite3` before either subcommand to use a central database path. The downloadable release contains workbook and server files.
+The default database is `data/workbook.sqlite3`. Store it on a persistent volume and back it up using SQLite’s backup command or API. Pass `--db /path/to/workbook.sqlite3` before a subcommand to use a central database path. The downloadable release contains workbook and server files.
 
 ## Save and monitor progress
 

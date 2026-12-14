@@ -18,7 +18,7 @@ const schema = `
   );
   CREATE TABLE IF NOT EXISTS mensuration_sessions (
     token text PRIMARY KEY,
-    role text NOT NULL CHECK (role IN ('student','teacher')),
+    role text NOT NULL,
     teacher text,
     credential text,
     student integer REFERENCES mensuration_students(id),
@@ -34,6 +34,15 @@ const schema = `
   ALTER TABLE mensuration_students ADD COLUMN IF NOT EXISTS failed integer NOT NULL DEFAULT 0;
   ALTER TABLE mensuration_students ADD COLUMN IF NOT EXISTS locked_until bigint;
   CREATE UNIQUE INDEX IF NOT EXISTS mensuration_students_username_key ON mensuration_students(username_key);
+  CREATE TABLE IF NOT EXISTS mensuration_teachers (
+    owner text PRIMARY KEY,
+    username text NOT NULL,
+    username_key text NOT NULL UNIQUE,
+    password text NOT NULL,
+    must_change boolean NOT NULL DEFAULT true,
+    failed integer NOT NULL DEFAULT 0,
+    locked_until bigint
+  );
 `;
 
 export function createDatabase(connectionString) {
@@ -67,6 +76,12 @@ export async function installSchema(db) {
     await client.query('SELECT pg_advisory_xact_lock(12003, 6001)');
     for(const statement of schema.split(';').map(part=>part.trim()).filter(Boolean)){
       await client.query(statement);
+    }
+    const {rows}=await client.query(`SELECT 1 FROM pg_constraint WHERE conname='mensuration_sessions_role_v2'
+      AND conrelid='mensuration_sessions'::regclass`);
+    if(!rows.length){
+      await client.query('ALTER TABLE mensuration_sessions DROP CONSTRAINT IF EXISTS mensuration_sessions_role_check');
+      await client.query("ALTER TABLE mensuration_sessions ADD CONSTRAINT mensuration_sessions_role_v2 CHECK (role IN ('student','teacher','admin'))");
     }
   });
 }

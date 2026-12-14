@@ -1,10 +1,20 @@
 const el = id => document.getElementById(id);
+const adminMode = /^\/admin\/?$/.test(location.pathname);
+const role = adminMode ? 'admin' : 'teacher';
+const signInForm = adminMode ? 'admin-sign-in' : 'teacher-sign-in';
+if(adminMode){
+  document.title = 'Administrator dashboard · Mensuration (III)';
+  el('dashboard-title').textContent = 'Administrator dashboard';
+  el('staff-route').href = '/teacher';
+  el('staff-route').textContent = 'Teacher sign-in';
+}
 let activeClass = null;
 let issuedAccounts = [];
 let sections = [];
 let rosterRequest = 0;
 let updating = false;
 let rosterVersion = 0;
+let passwordRequired = false;
 
 async function api(resource, method='GET', data) {
   const options = {method,cache:'no-store'};
@@ -15,7 +25,7 @@ async function api(resource, method='GET', data) {
   const response = await fetch('/api/'+resource, options);
   const result = await response.json();
   if(!response.ok) {
-    if(response.status===401 && resource!=='session') showSignedOut();
+    if(response.status===401 && !['session','password'].includes(resource)) showSignedOut();
     throw new Error(result.error || 'The server did not respond.');
   }
   return result;
@@ -28,7 +38,48 @@ function showSignedOut(){
   clearAccounts();
   el('progress-table').replaceChildren();
   el('teacher-content').hidden = true;
-  el('teacher-sign-in').hidden = false;
+  el('staff-password').hidden = true;
+  el('staff-password').reset();
+  el(signInForm).hidden = false;
+  el('staff-route-note').hidden = false;
+  clearTeacherCredentials();
+}
+function clearTeacherCredentials(){
+  el('teacher-credentials').value = '';
+  el('teacher-issued').hidden = true;
+}
+function showTeacherCredentials(account){
+  el('teacher-credentials').value = 'Username: '+account.username+'\nTemporary password: '+account.password;
+  el('teacher-issued').hidden = false;
+}
+function passwordPanel(required){
+  passwordRequired = required;
+  el('teacher-content').hidden = true;
+  el(signInForm).hidden = true;
+  el('staff-route-note').hidden = true;
+  el('staff-password').hidden = false;
+  el('staff-password').reset();
+  el('staff-password-title').textContent = required ? 'Create your own password' : 'Change your password';
+  el('cancel-password').hidden = required;
+  el('password-sign-out').hidden = !required;
+  el('staff-password').querySelector('input').focus();
+  status(required ? 'Set a new password to open the teacher dashboard.' : '');
+}
+async function loadTeachers(){
+  const {teachers,legacy} = await api('teachers');
+  el('admin-teachers').hidden = false;
+  el('teacher-account-list').hidden = teachers.length===0;
+  el('teacher-list').replaceChildren(...teachers.map(item=>new Option(item.username,item.owner)));
+  el('class-owner').replaceChildren(new Option('Administrator',''),...teachers.map(item=>new Option(item.username,item.owner)));
+  el('class-owner-label').hidden = false;
+  el('legacy-owner').replaceChildren(new Option('Start with no existing classes',''),...legacy.map(item=>new Option(item.owner,item.owner)));
+  el('legacy-owner-label').hidden = el('legacy-note').hidden = legacy.length===0;
+}
+async function openDashboard(session){
+  if(session.role!==role){ showSignedOut(); status(''); return; }
+  if(session.mustChange){ passwordPanel(true); return; }
+  if(adminMode) await loadTeachers();
+  await loadClasses();
 }
 function node(tag, text, className){
   const item = document.createElement(tag);
@@ -48,10 +99,13 @@ function showAccounts(){
 async function loadClasses(preferred){
   const data = await api('classes');
   sections = data.sections;
-  el('teacher-sign-in').hidden = true;
+  el(signInForm).hidden = true;
+  el('staff-password').hidden = true;
+  el('staff-route-note').hidden = true;
+  el('change-staff-password').hidden = adminMode;
   el('teacher-content').hidden = false;
   const select = el('class-list');
-  select.replaceChildren(...data.classes.map(item=>new Option(item.label,item.id)));
+  select.replaceChildren(...data.classes.map(item=>new Option(item.owner ? item.label+' · '+item.owner : item.label,item.id)));
   if(preferred && data.classes.some(item=>item.id===preferred)) select.value = preferred;
   el('pick-class').hidden = !data.classes.length;
   activeClass = Number(select.value) || null;
@@ -172,13 +226,39 @@ async function updateAccount(code, body, button){
     updating = false;
   }
 }
-el('teacher-sign-in').addEventListener('submit',event=>submit(event,async form=>{
-  await api('session','POST',{role:'teacher',key:form.get('key')});
-  el('teacher-sign-in').reset();
-  await loadClasses();
+el(signInForm).addEventListener('submit',event=>submit(event,async form=>{
+  const credentials=adminMode ? {key:form.get('key')} : {username:form.get('username'),password:form.get('password')};
+  const session=await api('session','POST',{role,...credentials});
+  el(signInForm).reset();
+  await openDashboard(session);
+}));
+el('staff-password').addEventListener('submit',event=>submit(event,async form=>{
+  const currentPassword=form.get('currentPassword'), newPassword=form.get('newPassword');
+  if(newPassword!==form.get('repeatPassword')){ status('The two new passwords do not match.'); return; }
+  await api('password','POST',{currentPassword,newPassword});
+  el('staff-password').reset();
+  await loadClasses(activeClass);
+  status(passwordRequired ? 'Password set. You are signed in.' : 'Password changed.');
+  passwordRequired=false;
+}));
+el('change-staff-password').addEventListener('click',()=>passwordPanel(false));
+el('cancel-password').addEventListener('click',()=>loadClasses(activeClass).catch(error=>status(error.message)));
+el('new-teacher').addEventListener('submit',event=>submit(event,async form=>{
+  const account=await api('teachers','POST',{username:form.get('username'),legacyOwner:form.get('legacyOwner')});
+  showTeacherCredentials(account);
+  el('new-teacher').reset();
+  await loadTeachers();
+  await loadClasses(activeClass);
+  status('Teacher account created. Save the temporary password now.');
+}));
+el('reset-teacher').addEventListener('submit',event=>submit(event,async form=>{
+  if(!window.confirm('Reset the password and sign this teacher out?'))return;
+  const account=await api('teachers/reset-password','POST',{owner:form.get('owner')});
+  showTeacherCredentials(account);
+  status('Teacher password reset. Save the new temporary password now.');
 }));
 el('new-class').addEventListener('submit',event=>submit(event,async form=>{
-  const created = await api('classes','POST',{label:form.get('label')});
+  const created = await api('classes','POST',{label:form.get('label'),...(adminMode?{owner:form.get('owner')}:{})});
   el('new-class').reset();
   clearAccounts();
   await loadClasses(created.id);
@@ -202,10 +282,12 @@ el('class-list').addEventListener('change',async event=>{
   try { await refresh(); } catch(error){ status(error.message); }
 });
 el('refresh').addEventListener('click',()=>refresh().catch(error=>status(error.message)));
-el('sign-out').addEventListener('click',async ()=>{
+async function signOut(){
   try{ await api('sign-out','POST',{}); showSignedOut(); status('Signed out.'); }
   catch(error){status(error.message);}
-});
+}
+el('sign-out').addEventListener('click',signOut);
+el('password-sign-out').addEventListener('click',signOut);
 el('download-accounts').addEventListener('click',()=>{
   const field = value => /[",\n]/.test(value) ? '"'+value.replace(/"/g,'""')+'"' : value;
   const csv = ['student_code,username,temporary_password',
@@ -218,10 +300,9 @@ el('download-accounts').addEventListener('click',()=>{
 });
 (async ()=>{
   try{
-    if((await api('session')).role==='teacher') await loadClasses();
-    else { showSignedOut(); status(''); }
+    await openDashboard(await api('session'));
   } catch(_){ showSignedOut(); status('The workbook server is unavailable.'); }
 })();
 setInterval(()=>{
-  if(!document.hidden && !updating && activeClass) refresh().catch(()=>status('Could not refresh. Try again when connected.'));
+  if(!document.hidden && !el('teacher-content').hidden && !updating && activeClass) refresh().catch(()=>status('Could not refresh. Try again when connected.'));
 },15000);

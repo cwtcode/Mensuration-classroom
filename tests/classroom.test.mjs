@@ -2,23 +2,26 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {test} from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
-import {createApi, teacherCredentials} from '../server/api.mjs';
+import {createApi, adminCredential} from '../server/api.mjs';
 import {installSchema} from '../server/database.mjs';
 import {lessons} from '../server/progress.mjs';
 
-const teacherOne='test_teacher_key_that_is_long_1';
-const teacherTwo='test_teacher_key_that_is_long_2';
+const adminKey='test_admin_key_that_is_long_1';
+const teacherPassword='teacher chooses a longer password';
 
-test('student accounts, passwords and class ownership',async t=>{
+test('administrator, teacher and student accounts preserve class ownership and progress',async t=>{
   const db=new PGlite();
   t.after(()=>db.close());
-  for(const name of ['20261214000000_create_mensuration_tables.sql','20261214000001_student_passwords.sql']){
+  const migrations=['20261214000000_create_mensuration_tables.sql','20261214000001_student_passwords.sql'];
+  for(const name of migrations){
     const migration=new URL('../netlify/database/migrations/'+name,import.meta.url);
     await db.exec(await readFile(migration,'utf8'));
   }
+  const {rows:[legacy]}=await db.query("INSERT INTO mensuration_classes(teacher,label) VALUES ('teacher','Existing 3A') RETURNING id");
+  await db.query("INSERT INTO mensuration_students(classroom,code,username,username_key,revision) VALUES ($1,'S01','Existing Student','existing student',3)",[legacy.id]);
+  await db.exec(await readFile(new URL('../netlify/database/migrations/20261214000002_staff_accounts.sql',import.meta.url),'utf8'));
   await installSchema(db);
-  const teachers=teacherCredentials({TEACHER_ACCESS_KEY:teacherOne,WORKBOOK_TEACHERS:JSON.stringify({second:teacherTwo})});
-  const dispatch=createApi(db,teachers);
+  const dispatch=createApi(db,adminCredential({TEACHER_ACCESS_KEY:adminKey}));
   const call=async (path,{method='GET',token,body}={})=>{
     const headers={};
     if(token) headers.Cookie=token;
@@ -28,12 +31,13 @@ test('student accounts, passwords and class ownership',async t=>{
     }));
     return {status:response.status,data:await response.json(),cookie:response.headers.get('Set-Cookie')};
   };
-  const signInTeacher=async key=>{
-    const response=await call('/api/session',{method:'POST',body:{role:'teacher',key}});
+  const signInTeacher=(username,password)=>call('/api/session',{method:'POST',body:{role:'teacher',username,password}});
+  const tokenFor = response => {
     assert.equal(response.status,200);
     assert.match(response.cookie,/HttpOnly; SameSite=Strict; Secure/);
     return response.cookie.split(';')[0];
   };
+  const setPassword=(token,currentPassword,newPassword)=>call('/api/password',{method:'POST',token,body:{currentPassword,newPassword}});
   const signInStudent=(username,password)=>call('/api/session',{method:'POST',body:{role:'student',username,password}});
   const signIn=async (username,password)=>{
     const response=await signInStudent(username,password);
@@ -42,10 +46,46 @@ test('student accounts, passwords and class ownership',async t=>{
     return {token:response.cookie.split(';')[0],mustChange:response.data.mustChange};
   };
 
-  // Classes belong to the teacher who created them.
-  const teacher=await signInTeacher(teacherOne);
-  const otherTeacher=await signInTeacher(teacherTwo);
-  const created=await call('/.netlify/functions/workbook-api/classes',{method:'POST',token:teacher,body:{label:'Class 3B'}});
+  assert.equal((await call('/api/session',{method:'POST',body:{role:'teacher',key:adminKey}})).status,401);
+  assert.equal((await call('/api/session',{method:'POST',body:{role:'admin',key:'wrong test key'}})).status,401);
+  const adminResponse=await call('/api/session',{method:'POST',body:{role:'admin',key:adminKey}});
+  assert.deepEqual(adminResponse.data,{role:'admin',mustChange:false});
+  const admin=tokenFor(adminResponse);
+  assert.equal((await call('/api/teachers')).status,401);
+  assert.equal((await call('/api/teachers',{token:admin})).data.legacy[0].owner,'teacher');
+  const issuedTeacher=await call('/api/teachers',{method:'POST',token:admin,body:{username:'Ms Chan',legacyOwner:'teacher'}});
+  assert.equal(issuedTeacher.status,201);
+  assert.match(issuedTeacher.data.password,/^[A-Za-z0-9]{16}$/);
+  assert.equal((await call('/api/teachers',{method:'POST',token:admin,body:{username:'Mrs Lee',legacyOwner:'teacher'}})).status,409);
+  assert.equal((await call('/api/teachers',{method:'POST',token:admin,body:{username:'MS CHAN'}})).status,409);
+  const teacherResponse=await signInTeacher('ms chan',issuedTeacher.data.password);
+  assert.deepEqual(teacherResponse.data,{role:'teacher',mustChange:true});
+  const teacher=tokenFor(teacherResponse);
+  assert.deepEqual((await call('/api/session',{token:teacher})).data,teacherResponse.data);
+  assert.equal((await call('/api/classes',{token:teacher})).status,403);
+  assert.equal((await call('/api/teachers',{token:teacher})).status,403);
+  assert.equal((await setPassword(teacher,'wrong test password',teacherPassword)).status,401);
+  assert.equal((await setPassword(teacher,issuedTeacher.data.password,teacherPassword)).status,200);
+  assert.equal((await signInTeacher('Ms Chan',issuedTeacher.data.password)).status,401);
+  assert.equal((await call('/api/session',{token:teacher})).data.mustChange,false);
+  const legacyRoster=await call('/api/classes/'+legacy.id,{token:teacher});
+  assert.equal(legacyRoster.data.students[0].username,'Existing Student');
+  const list=await call('/api/teachers',{token:admin});
+  assert.deepEqual(list.data.teachers,[{owner:'teacher',username:'Ms Chan',mustChange:false}]);
+  assert.deepEqual(list.data.legacy,[]);
+  const otherIssued=await call('/api/teachers',{method:'POST',token:admin,body:{username:'Mr Lau'}});
+  const otherTeacher=tokenFor(await signInTeacher('Mr Lau',otherIssued.data.password));
+  assert.equal((await setPassword(otherTeacher,otherIssued.data.password,'second teacher permanent password')).status,200);
+  const adminCreated=await call('/api/classes',{method:'POST',token:admin,body:{label:'Class 2A',owner:issuedTeacher.data.owner}});
+  assert.equal(adminCreated.status,201);
+  assert.equal((await call('/api/classes/'+adminCreated.data.id,{token:teacher})).status,200);
+  assert.equal((await call('/api/classes/'+adminCreated.data.id,{token:otherTeacher})).status,404);
+  const managed=await call('/api/classes/'+legacy.id+'/students',{method:'POST',token:admin,body:{usernames:['Added by admin']}});
+  assert.equal(managed.status,201);
+  assert.equal(managed.data.students[0].code,'S02');
+
+  // Teachers can create classes, but cannot assign them to another teacher.
+  const created=await call('/.netlify/functions/workbook-api/classes',{method:'POST',token:teacher,body:{label:'Class 3B',owner:otherIssued.data.owner}});
   assert.equal(created.status,201);
   const classRoute='/api/classes/'+created.data.id;
   assert.equal((await call(classRoute,{token:otherTeacher})).status,404);
@@ -175,10 +215,22 @@ test('student accounts, passwords and class ownership',async t=>{
   assert.equal((await signIn('Chan Tai Man 3B','my own password 1')).mustChange,false);
   assert.equal((await signInStudent('Chan Tai Man','my own password 1')).status,401);
 
-  // Rotating the teacher key ends teacher sessions.
-  const newDispatch=createApi(db,teacherCredentials({TEACHER_ACCESS_KEY:'teacher_key_rotated_for_preview_test'}));
-  const oldResponse=await newDispatch(new Request('https://school.example/api/classes',{headers:{Cookie:teacher}}));
-  assert.equal(oldResponse.status,401);
+  assert.equal((await call('/api/classes',{token:admin})).data.classes.length,3);
+  assert.equal((await call('/api/teachers/reset-password',{method:'POST',token:teacher,body:{owner:issuedTeacher.data.owner}})).status,403);
+  for(let attempt=0;attempt<5;attempt++){
+    assert.equal((await signInTeacher('Mr Lau','incorrect teacher password')).status,401);
+  }
+  assert.equal((await signInTeacher('Mr Lau','second teacher permanent password')).status,429);
+  const resetStaff=await call('/api/teachers/reset-password',{method:'POST',token:admin,body:{owner:otherIssued.data.owner}});
+  assert.equal(resetStaff.status,200);
+  assert.equal((await call('/api/classes',{token:otherTeacher})).status,401);
+  assert.equal((await signInTeacher('Mr Lau',resetStaff.data.password)).data.mustChange,true);
+  assert.equal((await signInTeacher('Mr Lau','second teacher permanent password')).status,401);
+
+  // A dedicated admin key takes priority and rotating it revokes existing admin sessions only.
+  const newDispatch=createApi(db,adminCredential({ADMIN_ACCESS_KEY:'admin_key_rotated_for_preview_test',TEACHER_ACCESS_KEY:adminKey}));
+  assert.equal((await newDispatch(new Request('https://school.example/api/classes',{headers:{Cookie:admin}}))).status,401);
+  assert.equal((await newDispatch(new Request('https://school.example/api/classes',{headers:{Cookie:teacher}}))).status,200);
   await call('/api/sign-out',{method:'POST',body:{},token:firstSession.token});
   assert.equal((await call('/api/progress',{token:firstSession.token})).status,401);
   assert.equal((await call('/api/progress',{token:otherDevice.token})).status,200);

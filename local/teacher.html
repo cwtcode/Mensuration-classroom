@@ -10,19 +10,55 @@
 <body>
 <header class="top"><div><span>Mensuration <i>(III)</i></span><a href="/">Student workbook</a></div></header>
 <main>
-  <h1>Teacher dashboard</h1>
+  <h1 id="dashboard-title">Teacher dashboard</h1>
   <p id="dashboard-status" role="status">Checking your sign-in…</p>
   <form id="teacher-sign-in" class="panel stack" hidden>
-    <h2>Sign in</h2>
-    <label>Teacher access key <input type="password" name="key" maxlength="128" autocomplete="off" required></label>
-    <button class="primary">Open dashboard</button>
+    <h2>Teacher sign-in</h2>
+    <label>Username <input name="username" maxlength="40" autocomplete="username" autocapitalize="none" required></label>
+    <label>Password <input type="password" name="password" maxlength="128" autocomplete="current-password" required></label>
+    <button class="primary">Sign in</button>
+    <p class="table-note">Ask the administrator to reset a forgotten teacher password.</p>
   </form>
+  <form id="admin-sign-in" class="panel stack" hidden>
+    <h2>Administrator sign-in</h2>
+    <label>Admin access key <input type="password" name="key" maxlength="128" autocomplete="off" required></label>
+    <button class="primary">Sign in</button>
+  </form>
+  <form id="staff-password" class="panel stack" hidden>
+    <h2 id="staff-password-title">Change your password</h2>
+    <label>Current password <input type="password" name="currentPassword" maxlength="128" autocomplete="current-password" required></label>
+    <label>New password <input type="password" name="newPassword" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+    <label>Repeat new password <input type="password" name="repeatPassword" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+    <p class="table-note">Use at least 8 characters and choose a password different from your username.</p>
+    <div class="controls"><button class="primary">Save password</button><button type="button" id="cancel-password">Cancel</button>
+      <button type="button" id="password-sign-out">Sign out</button></div>
+  </form>
+  <p id="staff-route-note" hidden><a id="staff-route" href="/admin">Administrator sign-in</a></p>
   <section id="teacher-content" hidden>
-    <div class="toolbar"><button id="sign-out">Sign out</button></div>
+    <div class="toolbar"><button id="change-staff-password" hidden>Change password</button><button id="sign-out">Sign out</button></div>
+    <section class="panel" id="admin-teachers" hidden>
+      <h2>Teacher accounts</h2>
+      <form id="new-teacher">
+        <label>Teacher username <input name="username" maxlength="40" autocomplete="off" required></label>
+        <label id="legacy-owner-label" hidden>Existing classes <select name="legacyOwner" id="legacy-owner"></select></label>
+        <button class="primary">Create teacher account</button>
+      </form>
+      <p class="table-note" id="legacy-note" hidden>Select an existing owner to give the new teacher access to that owner’s classes and saved progress.</p>
+      <fieldset id="teacher-account-list" hidden>
+        <legend>Reset a teacher’s password</legend>
+        <form id="reset-teacher"><label>Teacher <select id="teacher-list" name="owner" required></select></label>
+        <button>Reset teacher password</button></form>
+      </fieldset>
+      <div id="teacher-issued" hidden>
+        <label>New teacher credentials <textarea id="teacher-credentials" readonly rows="2"></textarea></label>
+        <p class="table-note">Copy these details and give them privately to the teacher. The teacher will choose a new password at first sign-in.</p>
+      </div>
+    </section>
     <div class="panel">
       <h2>Classes</h2>
       <div class="controls">
-        <form id="new-class"><label>Class label <input name="label" placeholder="e.g. Class 3B" required maxlength="60"></label><button class="primary">Create class</button></form>
+        <form id="new-class"><label>Class label <input name="label" placeholder="e.g. Class 3B" required maxlength="60"></label>
+          <label id="class-owner-label" hidden>Assign to <select id="class-owner" name="owner"></select></label><button class="primary">Create class</button></form>
         <label id="pick-class" hidden>View class <select id="class-list"></select></label>
       </div>
     </div>

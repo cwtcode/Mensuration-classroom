@@ -270,7 +270,13 @@ el('sign-out').addEventListener('click', async () => {
       await loadAccount();
       return;
     }
-    if(session.role === 'teacher'){ show('teacher'); status('Signed in as a teacher.'); return; }
+    if(session.role === 'teacher' || session.role === 'admin'){
+      const admin=session.role==='admin';
+      el('staff-note-title').textContent=admin?'You are signed in as an administrator':'You are signed in as a teacher';
+      el('staff-dashboard-link').href=admin?'/admin':'/teacher';
+      el('staff-dashboard-link').textContent=admin?'Open the administrator dashboard':'Open the teacher dashboard';
+      show('teacher'); status(''); return;
+    }
     showSignIn('');
   } catch(_){
     showSignIn('The workbook server is unavailable. You can download the offline workbook.', true);
