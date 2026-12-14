@@ -78,7 +78,11 @@ function studentDashboard(){
    '<section class="dashboard-practice" aria-labelledby="choose-practice"><h2 id="choose-practice">Choose your practice</h2>'+
    '<div class="practice-options">'+
    btn(ic('book')+' <span>Tutorials</span> '+ic('next'),'tutorials','main')+
-   btn(ic('check')+' <span>Quizzes</span> '+ic('next'),'quizzes','main')+'</div></section>';
+   btn(ic('check')+' <span>Quizzes</span> '+ic('next'),'quizzes','main')+'</div></section>'+
+   '<section class="panel sandbox-launch" aria-labelledby="launch-sandbox-title">'+
+   '<div><h2 id="launch-sandbox-title">3D solid sandbox</h2>'+
+   '<p class="fine">Build and rotate solids to practise volume and surface area.</p></div>'+
+   btn(ic('cube')+' Open 3D sandbox','sandbox')+'</section>';
 }
 
 function practiceTopicPage(quizzes){
