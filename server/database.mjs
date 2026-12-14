@@ -31,6 +31,10 @@ const schema = `
 export function createDatabase(connectionString) {
   if(!connectionString) throw new Error('Set DATABASE_URL.');
   const pool = new pg.Pool({connectionString,max:2,connectionTimeoutMillis:8000,idleTimeoutMillis:8000,allowExitOnIdle:true});
+  return wrapDatabasePool(pool);
+}
+
+export function wrapDatabasePool(pool) {
   pool.on('error',error=>console.error('Idle database connection failed:',error.code||error.name));
   return {
     query:(sql,params)=>pool.query(sql,params),

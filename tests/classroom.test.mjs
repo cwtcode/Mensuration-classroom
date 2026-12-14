@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {test} from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
 import {createApi, teacherCredentials} from '../server/api.mjs';
@@ -11,7 +12,8 @@ const teacherTwo='test_teacher_key_that_is_long_2';
 test('student sessions, persistent saves and class ownership',async t=>{
   const db=new PGlite();
   t.after(()=>db.close());
-  await installSchema(db);
+  const migration=new URL('../netlify/database/migrations/20261214000000_create_mensuration_tables.sql',import.meta.url);
+  await db.exec(await readFile(migration,'utf8'));
   await installSchema(db);
   const teachers=teacherCredentials({TEACHER_ACCESS_KEY:teacherOne,WORKBOOK_TEACHERS:JSON.stringify({second:teacherTwo})});
   const dispatch=createApi(db,teachers);

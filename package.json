@@ -11,6 +11,7 @@
     "test": "npm run build && node --test tests/*.test.mjs"
   },
   "dependencies": {
+    "@netlify/database": "^2.0.4",
     "pg": "^8.16.3"
   },
   "devDependencies": {
