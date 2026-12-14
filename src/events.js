@@ -12,12 +12,13 @@ function action(a){
  if(key==='error')return errorShow(n,m);if(key==='errorcheck')return errorShow(n,m,Number(parts[3])===2?errItems[n][m][4]:'Not yet — try a smaller step');
  if(['home','progress','class'].includes(a)){closeDialog();endActivity(a);return}
  switch(a){
+ case 'sandbox':closeDialog();endActivity('sandbox');$('#sandbox-title').focus();return;
  case 'collection':closeDialog();endActivity('progress');$('#my-collection')?.scrollIntoView();return;
  case 'menu':return menu();case 'library':return library();case 'glossary':return gloss();case 'close':return closeDialog();case 'check':return check();case 'hint':return hint();case 'next':return next();case 'back':return previous();case 'replay':return setPicture();case 'verify':return verify();
  case 'usecards':whyCards=0;answer='';draft.notice='';sync();render();return;
  case 'spiral-rebuild':if(!retrieval)return;retrieval.phase='rebuild';retrieval.slot=0;setDraft();closeDialog();render();return;
  case 'privacy':return privacy();case 'opt':p.optout=!p.optout;if(p.optout)db.snap=db.snap.filter(o=>o.code!==db.active);save();closeDialog();render();return;
- case 'codes':return chooseCode();case 'usecode':{let c=$('#studentcode').value;if(!validCode(c))return;if(db.active!==c){db.active=c;p=db.users[c]??=profile();retry=null;activeQuiz=null;teacher=false;project=false;tab='home';startSession();setDraft(true)}p.assigned=true;save();closeDialog();render();return}
+ case 'codes':return chooseCode();case 'usecode':{let c=$('#studentcode').value;if(!validCode(c))return;if(db.active!==c){resetSolidSandbox();db.active=c;p=db.users[c]??=profile();retry=null;activeQuiz=null;teacher=false;project=false;tab='home';startSession();setDraft(true)}p.assigned=true;save();closeDialog();render();return}
  case 'mode':modal('Number display','<p>Choose how to display calculated measures. Formula writing always uses exact symbols.</p><div class="listing">'+btn('In terms of π','setpi',db.settings.mode==='pi'?'chosen':'')+btn('3 significant figures','set3sf',db.settings.mode==='3sf'?'chosen':'')+'</div>');return;
  case 'set3sf':case 'setpi':db.settings.mode=a==='setpi'?'pi':'3sf';save();closeDialog();render();return;
  case 'teacher':return teacherGate();case 'unlock':{let val=$('#pin').value;if(!/^\d{4,10}$/.test(val)){$('#pinmsg').textContent='Enter 4–10 digits.';return}pinHash(val).then(hash=>{if(db.settings.pin&&db.settings.pin!==hash){$('#pinmsg').textContent='Check the PIN and try again.';return}db.settings.pin=hash;teacher=true;save();teacherPanel()}).catch(()=>{$('#pinmsg').textContent='This browser needs a local file or a secure context for teacher access.'});return}

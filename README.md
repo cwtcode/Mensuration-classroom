@@ -27,6 +27,8 @@ Passwords are never stored in plain text and are never shown again after they ar
 
 Students sign in on the homepage to see saved tutorial and quiz progress for each section. From the dashboard they can open either activity and choose Step by step for extra practice or Quick review for a shorter tutorial. The pace choice is saved to their account. Every five different quiz questions attempted earns a badge. A pop-up appears when a student earns a quiz or Formula Builder badge. Students can download earned cards and badges as PNG images, or share them through the device share menu where available. The teacher dashboard shows quiz completion separately from tutorials and formula mastery.
 
+The **3D solid sandbox** on the student dashboard lets students create and rotate eight types of solid, choose their own dimensions, check volume and total surface area calculations, and reveal worked solutions. The sandbox also works in the offline workbook. Its figures stay in the current tab.
+
 For external PostgreSQL, the first API request creates the workbook tables. Classroom data stays in PostgreSQL across rebuilds. Use a separate database for a deploy preview if you want to test it with its own records. Preview accounts and SQLite databases from earlier versions do not travel with this source ZIP. Use the workbook’s progress backup import for existing student progress.
 
 ### Optional additional teachers

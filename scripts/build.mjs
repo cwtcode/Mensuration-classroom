@@ -1,7 +1,7 @@
 import {readFile, writeFile, mkdir} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 
-const modules = ['content','art','stories','engine','rewards','ui','progress','connected','events'];
+const modules = ['content','art','stories','engine','rewards','ui','progress','connected','sandbox-model','sandbox','events'];
 const [style, ...sources] = await Promise.all([
   readFile('src/style.css', 'utf8'),
   ...modules.map(name => readFile('src/'+name+'.js','utf8')),

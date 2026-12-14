@@ -84,6 +84,8 @@ function studentDashboard(){
    '<aside class="dashboard-milestones"><div><strong>'+attemptCount+' of '+sectionQuizzes.flat().length+' quiz questions attempted</strong>'+
    '<p class="fine">'+badgeCount+' quiz '+(badgeCount===1?'badge':'badges')+' earned'+
    (nextBadge?' · Next badge at '+nextBadge.threshold+' attempts':'')+'</p></div>'+btn('View my collection','collection')+'</aside>'+
+   '<section class="panel sandbox-launch"><div><h2>3D solid sandbox</h2><p class="fine">Set your own dimensions and practise volume and surface area.</p></div>'+
+   btn('Open 3D sandbox','sandbox','main')+'</section>'+
    '<fieldset class="tutorial-pace"><legend>Tutorial pace</legend>'+
    '<p class="fine">Choose how much practice you want. You can change this any time.</p>'+
    '<div class="pace-options">'+

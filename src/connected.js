@@ -139,6 +139,7 @@ function replaceConnectedProgress(progress, newSession=false){
 }
 
 function connectStudent(record){
+  if(connectedStudent?.id!==record.id)resetSolidSandbox();
   connectedStudent = record;
   connectedLocked = false;
   serverRevision = record.revision;
@@ -254,6 +255,7 @@ async function studentLogout(){
   catch (_) { showConnection('Reconnect to sign out'); connectionPanel(); return; }
   clearTimeout(saveTimer);
   connectedStudent = null;
+  resetSolidSandbox();
   remoteConflict = null;
   connectedLocked = false;
   pendingSave = false;

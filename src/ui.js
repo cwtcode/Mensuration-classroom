@@ -72,7 +72,12 @@ function header(){let classAvail=db.settings.classOn&&!project;return '<header c
 function render(){
  if(connectedEdition&&!connectedStudent){$('#app').innerHTML=studentEntry();return}
  document.body.classList.toggle('projection',project);if(tab==='class'&&!db.settings.classOn)tab='home';
- $('#app').innerHTML=header()+'<main class="wrap" id="main">'+(tab==='learn'?renderLearn():tab==='home'?studentDashboard():tab==='progress'?progressPage():classPage())+'<footer class="foot"><span class="'+(storeOk?'':'storage')+'">'+ic('save')+(storeOk?'Saved on this device':'Device storage unavailable · this session only')+'</span><nav>'+connectionIndicator()+btn('Chapter map','library')+btn('Glossary','glossary')+'</nav></footer></main>';if(tab==='learn')setPicture()}
+ const page=tab==='sandbox'?sandboxPage():tab==='learn'?renderLearn():tab==='home'?studentDashboard():tab==='progress'?progressPage():classPage();
+ const deviceStatus=tab==='sandbox'?'Solids stay in this tab while you practise.':ic('save')+(storeOk?'Saved on this device':'Device storage unavailable · this session only');
+ $('#app').innerHTML=header()+'<main class="wrap" id="main">'+page+'<footer class="foot"><span class="'+(storeOk?'':'storage')+'">'+deviceStatus+'</span><nav>'+connectionIndicator()+btn('Chapter map','library')+btn('Glossary','glossary')+'</nav></footer></main>';
+ if(tab==='learn')setPicture();
+ if(tab==='sandbox')setupSolidSandbox();
+}
 function modal(title,html){const d=$('#dialog');d.innerHTML='<div class="dialogtop"><h2 id="dialogtitle">'+esc(title)+'</h2>'+btn(ic('close'),'close','quiet','aria-label="Close dialog"')+'</div><div class="dialogbody">'+html+'</div>';if(!d.open)d.showModal();d.scrollTop=0}
 function closeDialog(){if($('#dialog').open)$('#dialog').close()}
 function library(){let rows=sections.map((t,i)=>btn('<span><b class="listnum">'+(i===7?'↺':'10.'+i)+'</b>'+esc(t)+'</span><small>'+(i===7?'Summary & Checkpoint':'p. 10.'+pages[i])+'</small>','openchapter-'+i));modal('Chapter map','<div class="listing">'+rows.join('')+'</div>')}
