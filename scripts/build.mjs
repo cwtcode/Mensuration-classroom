@@ -7,13 +7,13 @@ const [style, ...sources] = await Promise.all([
   ...modules.map(name => readFile('src/'+name+'.js','utf8')),
 ]);
 const catalog = runInNewContext(sources[0]+'\n'+sources[3]+
-  '\nJSON.stringify({sections,lessons:lessons.map(list=>list.map(({key,r,kind,level,quiz})=>({key,r,kind,level,quiz})))})');
+  '\nJSON.stringify({sections,tutorialPlans,lessons:lessons.map(list=>list.map(({key,r,kind,level,quiz})=>({key,r,kind,level,quiz})))})');
 const payload = Buffer.from('document.currentScript.remove();\n'+sources.join('\n')).toString('base64');
 const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#183f38"><title>Mensuration (III) · OJM 3B Mathematics</title>
+<meta name="theme-color" content="#183f38"><title>Mensuration (III) · Book 3B, Chapter 7</title>
 <style>${style}</style>
 </head>
 <body>

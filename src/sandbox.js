@@ -123,6 +123,17 @@ function sandboxDraw(canvas, model, orientation) {
  }
 }
 
+function solidSolutionSteps(steps) {
+ return '<ol class="solid-solution-steps">'+steps.map(step=>'<li>'+esc(step)+'</li>').join('')+'</ol>';
+}
+
+function solidSolutionResult(calculation,units) {
+ const {value,piCoefficient}=calculation;
+ const shown=solidNumber(value);
+ const exact=Number.isSafeInteger(piCoefficient)?piCoefficient+'π '+units+' ':'';
+ return '<p><strong>'+exact+(Number(shown)===value?'= ':'≈ ')+shown+' '+units+'</strong></p>';
+}
+
 function setupSolidSandbox() {
  const solid=sandboxSolid();
  const canvas=$('#solid-canvas'), fields=[...document.querySelectorAll('[data-dimension]')];
@@ -137,11 +148,10 @@ function setupSolidSandbox() {
   toggle.textContent=work.hidden?'Show worked solution':'Hide worked solution';
   if(work.hidden){work.replaceChildren();return}
   const hint=solid.measure?solidSlantHint(solid.type,solid.dimensions):'';
-  const value=solidNumber(calculation.value);
-  work.innerHTML='<h3>Worked solution</h3>'+(hint?'<p>'+hint+'</p>':'')+
-    '<p class="sandbox-equation">'+calculation.formula+'</p>'+
-    '<p class="sandbox-equation">'+calculation.substitution+'</p>'+
-    '<p><strong>'+(Number(value)===calculation.value?'= ':'≈ ')+value+' '+(solid.measure?'cm²':'cm³')+'</strong></p>';
+  work.innerHTML='<h3>Worked solution</h3>'+(calculation.steps?solidSolutionSteps(calculation.steps):
+    (hint?'<p>'+hint+'</p>':'')+'<p class="sandbox-equation">'+calculation.formula+'</p>'+
+    '<p class="sandbox-equation">'+calculation.substitution+'</p>')+
+    solidSolutionResult(calculation,solid.measure?'cm²':'cm³');
  }
  function refreshDimensions(){
   const invalid=fields.filter(input=>!solidLength(solid.dimensions[input.dataset.dimension]));

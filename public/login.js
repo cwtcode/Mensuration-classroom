@@ -45,13 +45,6 @@ function node(tag, text, className){
   return item;
 }
 
-function sectionLabel(index, names){
-  const name = names[index] || '';
-  if(index === 0) return name;
-  if(index === 7) return name;
-  return '10.' + index + ' · ' + name;
-}
-
 function stat(value, label){
   const card = node('div', undefined, 'stat');
   card.append(node('b', value), node('span', label));
@@ -94,7 +87,8 @@ function renderAccount(me){
   const body = node('tbody');
   rows.forEach((part, index) => {
     const row = node('tr');
-    const name = node('th', sectionLabel(index, me.sectionNames));
+    const label = me.sectionNames[index] || '';
+    const name = node('th', label);
     name.scope = 'row';
     row.append(name);
 
@@ -105,7 +99,7 @@ function renderAccount(me){
     const bar = document.createElement('progress');
     bar.value = tutorialDone;
     bar.max = tutorialTotal || 1;
-    bar.setAttribute('aria-label', 'Activities completed in ' + sectionLabel(index, me.sectionNames));
+    bar.setAttribute('aria-label', 'Activities completed in ' + label);
     activities.append(bar);
     row.append(activities);
 

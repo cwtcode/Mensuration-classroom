@@ -17,6 +17,43 @@ const solidTypes = {
 const solidNumber = value => Number(value.toPrecision(6)).toString();
 const solidLength = value => Number.isFinite(value) && value > 0;
 
+function frustumMeasures(R,r,h){
+ const radiusDifference=R-r;
+ const tipHeight=h*(r/radiusDifference);
+ const fullHeight=h+tipHeight;
+ const bandSlant=Math.hypot(h,radiusDifference);
+ const tipSlant=Math.hypot(tipHeight,r);
+ const fullSlant=Math.hypot(fullHeight,R);
+ const volumeCoefficient=h*(R*R+R*r+r*r)/3;
+ const surfaceCoefficient=R*R+r*r+(R+r)*bandSlant;
+ const show=(symbol,value,unit)=>{
+  if(!Number.isFinite(value))return '';
+  const shown=solidNumber(value);
+  return symbol+(Number(shown)===value?' = ':' ≈ ')+shown+unit+'.';
+ };
+ const fullVolume=R*R*(fullHeight/3), tipVolume=r*r*(tipHeight/3);
+ const heights=[
+  'Let x be the tip height. The parallel cut gives similar right triangles, so x/(x + '+h+') = '+r+'/'+R+'.',
+  'Solve for the tip height: x = ('+r+' × '+h+') ÷ ('+R+' − '+r+'). '+show('x',tipHeight,' cm'),
+  'The whole cone height is H = x + '+h+'. '+show('H',fullHeight,' cm')
+ ];
+ return [
+  {
+   value:Math.PI*volumeCoefficient, piCoefficient:volumeCoefficient,
+   steps:[...heights,
+    'Use ⅓π × radius² × perpendicular height for each cone. '+show('Whole cone',fullVolume,'π cm³')+' '+show('Tip',tipVolume,'π cm³'),
+    'Subtract the tip volume from the whole cone volume: ⅓π × '+R+'² × H − ⅓π × '+r+'² × x.']
+  },
+  {
+   value:Math.PI*surfaceCoefficient, piCoefficient:surfaceCoefficient,
+   steps:[...heights,
+    'Use Pythagoras for the two slant heights. L = √('+R+'² + H²) and ℓ = √('+r+'² + x²). '+show('L',fullSlant,' cm')+' '+show('ℓ',tipSlant,' cm'),
+    'Subtract the tip’s curved area from the whole cone’s curved area: π × '+R+' × L − π × '+r+' × ℓ. '+show('Whole cone',R*fullSlant,'π cm²')+' '+show('Tip',r*tipSlant,'π cm²'),
+    'Add the two circular ends: π × '+R+'² + π × '+r+'². '+show('Both ends',R*R+r*r,'π cm²')]
+  }
+ ];
+}
+
 function solidMeasures(type, {length:L,width:W,height:h,edge:a,radius:r,lower:R,upper:t}) {
  const pi = Math.PI, slant = Math.hypot(h,r), coneBase = pi*r*r;
  const measure = (value, formula, substitution) => ({value,formula,substitution});
@@ -42,17 +79,13 @@ function solidMeasures(type, {length:L,width:W,height:h,edge:a,radius:r,lower:R,
   return [measure(L*W*h/3,'⅓lwh',L+' × '+W+' × '+h+' ÷ 3'),
     measure(L*W+L*sL+W*sW,'lw + lℓ₁ + wℓ₂',L+' × '+W+' + '+L+' × √('+h+'² + ('+W+' ÷ 2)²) + '+W+' × √('+h+'² + ('+L+' ÷ 2)²)')];
  }
- case 'frustum': {
-  const slope = Math.hypot(h,R-t);
-  return [measure(pi*h*(R*R+R*t+t*t)/3,'⅓πh(R² + Rr + r²)','π × '+h+' × ('+R+'² + '+R+' × '+t+' + '+t+'²) ÷ 3'),
-    measure(pi*(R*R+t*t+(R+t)*slope),'π(R² + r² + (R + r)ℓ)','π × ('+R+'² + '+t+'² + ('+R+' + '+t+') × √('+h+'² + ('+R+' − '+t+')²))')];
- }
+ case 'frustum':
+  return frustumMeasures(R,t,h);
  }
 }
 
-function solidSlantHint(type, {length,width,height,radius,lower,upper}) {
+function solidSlantHint(type, {length,width,height,radius}) {
  if(type==='cone') return 'Slant height ℓ = √('+radius+'² + '+height+'²) ≈ '+solidNumber(Math.hypot(radius,height))+' cm.';
- if(type==='frustum') return 'Slant height ℓ = √(('+lower+' − '+upper+')² + '+height+'²) ≈ '+solidNumber(Math.hypot(lower-upper,height))+' cm.';
  if(type==='pyramid') return 'Face slant heights ℓ₁ = √('+height+'² + ('+width+' ÷ 2)²) ≈ '+solidNumber(Math.hypot(height,width/2))+
    ' cm and ℓ₂ = √('+height+'² + ('+length+' ÷ 2)²) ≈ '+solidNumber(Math.hypot(height,length/2))+' cm.';
  return '';

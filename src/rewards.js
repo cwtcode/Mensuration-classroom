@@ -60,7 +60,7 @@ function awardKind(award){
   if(award.threshold)return 'Quiz badge';
   return 'L'+award.level+' '+(award.level===4?'badge':'card');
 }
-function awardTopic(award){return award.threshold?'Chapter 10 practice':award.r.name}
+function awardTopic(award){return award.threshold?'Chapter 7 practice':award.r.name}
 function canShareAward(){
   return typeof navigator.share==='function'&&
     Boolean(navigator.canShare?.({files:[new File([],'reward.png',{type:'image/png'})]}));

@@ -1,6 +1,7 @@
 import catalog from './catalog.json' with {type: 'json'};
 
 export const {sections, lessons} = catalog;
+const {tutorialPlans} = catalog;
 const routes = new Set(lessons.flatMap(section=>section.map(step=>step.r)));
 routes.delete('');
 export const integer = (value, min, max) => Number.isSafeInteger(value) && value>=min && value<=max;
@@ -54,7 +55,7 @@ export function cleanProgress(raw){
   const data=fields(raw,'sec pos unlock events hints facts sessions sessionDays state lastRoute lastSection finished tutorialPace');
   if(!integer(data.sec,0,7)) invalid();
   data.tutorialPace??='guided';
-  if(!['guided','quick'].includes(data.tutorialPace)) invalid();
+  if(typeof data.tutorialPace!=='string'||!Object.hasOwn(tutorialPlans,data.tutorialPace)) invalid();
   for(const key of ['pos','unlock']) sectionMap(data[key],(index,val)=>integer(val,0,lessons[index].length-1));
   if(Object.entries(data.pos).some(([key,index])=>index>(data.unlock[key]||0))) invalid();
   data.finished=sectionMap(data.finished??{},(_,value)=>bool(value));
@@ -89,15 +90,18 @@ export function studentSummary(row){
   const progress=row.progress||{};
   const correct=new Set((progress.events||[]).filter(step=>step.ok).map(step=>step.key));
   const section=progress.sec??1;
+  const plan=tutorialPlans[progress.tutorialPace]??tutorialPlans.guided;
+  const activity=plan[section].findLastIndex(index=>index<=(progress.pos?.[section]??0))+1;
   return {
     code:row.code,savedAt:row.saved_at===null?null:Number(row.saved_at),
-    section,activity:(progress.pos?.[section]||0)+1,
+    section,activity:Math.max(1,activity),
     sections:lessons.map((steps,index)=>{
       const memories=steps.filter(step=>step.kind==='memory');
       const quiz=steps.filter(step=>step.quiz);
+      const planned=plan[index].map(step=>steps[step]).concat(quiz);
       const remembered=memories.filter(step=>correct.has(step.key)).length;
       return {
-        section:index,completed:steps.filter(step=>correct.has(step.key)).length,total:steps.length,
+        section:index,completed:planned.filter(step=>correct.has(step.key)).length,total:planned.length,
         remembered,formulas:memories.length,
         quizCompleted:quiz.filter(step=>correct.has(step.key)).length,quizTotal:quiz.length,
         mastered:memories.length>0 && remembered===memories.length &&

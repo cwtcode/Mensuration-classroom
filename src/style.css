@@ -56,6 +56,9 @@
 .pace-options button{flex:1 1 220px;display:grid;text-align:left;gap:3px}
 .pace-options button span{color:var(--muted);font-size:.8rem}
 .pace-options button[aria-pressed=true]{background:var(--light);border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+.extra-practice{margin-top:10px}
+.extra-practice button{margin-top:8px}
+.extra-practice button[aria-pressed=true]{background:var(--light);border-color:var(--teal)}
 
 .sandbox-intro{color:var(--muted);margin:0 0 20px}
 .sandbox-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(280px,1fr);gap:18px;align-items:start}
@@ -82,6 +85,8 @@
 .sandbox-feedback:empty{display:none}
 .sandbox-work{margin-top:12px;padding:12px;background:var(--light);border:1px solid var(--line);border-radius:9px;overflow-wrap:anywhere}
 .sandbox-work p{margin-top:6px}
+.solid-solution-steps{margin:8px 0;padding-inline-start:1.35rem;font-size:.89rem}
+.solid-solution-steps li+li{margin-top:6px}
 .sandbox-equation{font-family:var(--serif);font-size:17px}
 .sandbox-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:760px){
