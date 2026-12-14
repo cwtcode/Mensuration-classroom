@@ -25,7 +25,7 @@ Students sign in at **`/login`** or from the workbook’s class connection panel
 
 Passwords are never stored in plain text and are never shown again after they are issued. A student who forgets their password asks the teacher, who can reset it from the dashboard to a new temporary password; the old password and any open sessions stop working. Repeated wrong passwords pause sign-in for that account for a few minutes.
 
-The homepage shows saved tutorial and quiz progress for each section. Students can start either activity from the dashboard. Every five different quiz questions attempted earns a badge. Students can download earned cards and badges as PNG images, or share them through the device share menu where available. The teacher dashboard shows quiz completion separately from tutorials and formula mastery.
+The homepage shows saved tutorial and quiz progress for each section. Students can start either activity from the dashboard. Every five different quiz questions attempted earns a badge. A pop-up appears when a student earns a quiz or Formula Builder badge. Students can download earned cards and badges as PNG images, or share them through the device share menu where available. The teacher dashboard shows quiz completion separately from tutorials and formula mastery.
 
 For external PostgreSQL, the first API request creates the workbook tables. Classroom data stays in PostgreSQL across rebuilds. Use a separate database for a deploy preview if you want to test it with its own records. Preview accounts and SQLite databases from earlier versions do not travel with this source ZIP. Use the workbook’s progress backup import for existing student progress.
 

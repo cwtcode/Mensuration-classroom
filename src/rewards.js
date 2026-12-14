@@ -74,6 +74,18 @@ function rewardTile(award, compact=false){
     '<div class="reward-actions">'+btn('Download PNG','reward-download-'+award.id,'','aria-label="Download PNG for '+esc(fullTitle)+'"')+
     share+'<output aria-live="polite" hidden></output></div></div></article>';
 }
+function showBadgePopup(id){
+  const badge=awardById.get(id);
+  if(project||!badge||(!badge.threshold&&badge.level!==4)||$('#dialog').open)return;
+  modal('Badge earned','<div class="badge-popup">'+rewardTile(badge)+
+    '<p class="fine">Saved to My collection.</p>'+
+    btn('Continue','close','main')+'</div>');
+  const dialog=$('#dialog');
+  dialog.querySelector('.badge-popup .main').focus();
+  dialog.addEventListener('close',()=>{
+    if(!dialog.open)document.querySelector('.problem .actions .main')?.focus();
+  },{once:true});
+}
 function rewardShelf(){
   const earned=collectedAwards();
   const badges=earned.filter(award=>award.threshold);

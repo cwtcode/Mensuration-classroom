@@ -189,7 +189,18 @@ const guides={A:['Look for a square corner.','Follow the line from the tip towar
 function errorTag(s,a){let n=String(a).toLowerCase(),r=route();if(p.overrides[s.key])return p.overrides[s.key];if((r?.id==='curved'||r?.id==='fc')&&/\bh\b|height/.test(n))return 'C';if(r?.id==='hemi')return 'F';if(['ar','vr'].includes(r?.id))return 'D';if(['fv','fc'].includes(r?.id))return 'E';if(/slant|slope/.test(n)&&['height','tri','pyr','cv'].includes(r?.id))return 'A';if(/cm[²³]|diameter/.test(n))return 'G';return s.q?.tag||r?.tag||'G'}
 function taggedHint(s,h){let g=guides[draft.tag||errorTag(s,'')];if(h===1){if(s.kind==='card'||whyCards!==null)return 'Which picture comes next in the story?';if(s.kind==='build'||s.kind==='rebuild')return 'Look at this slot. Does it need a measure or an operation?';if(['why','retell','spiralwhy'].includes(s.kind))return 'Describe what changes in the picture.';if(s.q?.opts)return 'Compare the choices with the marked part.';if(s.q)return 'Find the given measure. What single value is missing?';return 'Name the measure on the left. Rebuild the right side from the picture.'}return g[h-1]}
 function mathTextAnswers(s,a){let x=a.trim();if(!x)return false;if(s.q.opts)return x===s.q.ans;let v=Number(x.replace(/,/g,''));return Number.isFinite(v)&&Math.abs(v-Number(s.q.ans))<1e-7}
-function tally(s,ok){if(s.quiz)draft.reward=newQuizReward(s)||draft.reward;p.events.push({sec:s.sec,step:s.i??null,key:s.key,r:s.r,kind:s.kind,level:s.level||0,ok,first:ok&&draft.fail===0&&draft.hint===0,hint:draft.hint,session:p.sessions,whyExplained:s.r?getFact(s.r).why:false,tag:ok?'':draft.tag,week:weekOf(),day:today()})}
+function tally(s,ok){
+ const reward=s.quiz?newQuizReward(s):ok?newReward(s):'';
+ if(reward)draft.reward=reward;
+ p.events.push({sec:s.sec,step:s.i??null,key:s.key,r:s.r,kind:s.kind,level:s.level||0,ok,first:ok&&draft.fail===0&&draft.hint===0,hint:draft.hint,session:p.sessions,whyExplained:s.r?getFact(s.r).why:false,tag:ok?'':draft.tag,week:weekOf(),day:today()});
+ return reward;
+}
+function finishAttempt(s,ok){
+ const reward=tally(s,ok);
+ if(!ok&&draft.fail===2&&!draft.hint)hint();
+ else{sync();render()}
+ showBadgePopup(reward);
+}
 function hint(){if(draft.hint<3){draft.hint++;let s=st();p.hints.push({key:s.key,sec:s.sec,week:weekOf(),session:p.sessions,level:draft.hint});sync()}render()}
 function check(){if(draft.passed)return;let s=st(),r=route(),a=answer.trim(),ok=false,cardMode=whyCards!==null&&['why','retell','spiralwhy'].includes(s.kind);
  if(!a){draft.notice='Choose or write one answer first.';render();return}
@@ -197,7 +208,7 @@ function check(){if(draft.passed)return;let s=st(),r=route(),a=answer.trim(),ok=
  else if(['why','retell','spiralwhy'].includes(s.kind))ok=reasonGood(r,a);
  else if(s.kind==='build'||s.kind==='rebuild')ok=a===r.tokens[s.slot];
  else ok=(s.kind==='spiral'||getFact(r.id).why)&&written(r,a);
- if(!ok){if(['retell','spiralwhy'].includes(s.kind)&&!cardMode)getFact(r.id).why=false;draft.fail++;draft.tag=errorTag(s,a);draft.notice='Not yet — try a smaller step';tally(s,false);if(draft.fail===2&&!draft.hint){hint();return}sync();render();return}
+ if(!ok){if(['retell','spiralwhy'].includes(s.kind)&&!cardMode)getFact(r.id).why=false;draft.fail++;draft.tag=errorTag(s,a);draft.notice='Not yet — try a smaller step';finishAttempt(s,false);return}
  if(cardMode&&whyCards<2){whyCards++;answer='';draft.notice='That card fits. Choose the next picture.';sync();render();return}
  draft.passed=true;draft.notice='';if(['why','retell','spiralwhy'].includes(s.kind))getFact(r.id).why=true;if(s.kind==='memory'){getFact(r.id).l4=true;p.lastRoute=r.id}if(s.kind==='retell')getFact(r.id).retell=true;if(s.kind==='recall')getFact(r.id).recall=true;
- draft.reward=newReward(s)||draft.reward;tally(s,true);sync();render()}
+ finishAttempt(s,true)}
