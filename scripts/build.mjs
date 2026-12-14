@@ -30,5 +30,5 @@ await Promise.all([
   writeFile('server/catalog.json',catalog+'\n'),
   writeFile('local/catalog.json',catalog+'\n'),
   writeFile('local/mensuration-iii.html',html),
-  ...['html','js','css'].map(async ext=>writeFile('local/teacher.'+ext,await readFile('public/teacher.'+ext))),
+  ...['teacher','login'].flatMap(page=>['html','js','css'].map(async ext=>writeFile('local/'+page+'.'+ext,await readFile('public/'+page+'.'+ext)))),
 ]);

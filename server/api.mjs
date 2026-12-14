@@ -1,9 +1,12 @@
-import {createHash, randomBytes} from 'node:crypto';
+import {createHash, randomBytes, scryptSync, timingSafeEqual} from 'node:crypto';
 import {cleanProgress, integer, RequestError, sections, studentSummary} from './progress.mjs';
 
 const maxBody = 4 * 1024 * 1024;
 const sessionSeconds = 14 * 86400;
 const sessionName = 'workbook_session';
+const lockAfter = 5;
+const passwordBytes = 32;
+const tempAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 const now = () => Math.floor(Date.now()/1000);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const key = bytes => randomBytes(bytes).toString('base64url');
@@ -25,6 +28,58 @@ export function teacherCredentials(env) {
   if(!result.size) throw new Error('Configure a teacher access key.');
   return result;
 }
+
+// Usernames are names or student numbers typed by the teacher, so they keep their spacing for display
+// and use a folded copy for sign-in and for the uniqueness rule.
+const cleanUsername = value => typeof value==='string' ? value.normalize('NFKC').replace(/\s+/g,' ').trim() : '';
+const usernameKey = value => cleanUsername(value).toLowerCase();
+const validUsername = value => {
+  const name=cleanUsername(value);
+  return name.length>=2 && name.length<=40 && !/[\u0000-\u001f\u007f]/.test(name);
+};
+const usernameError = 'Each username needs 2 to 40 characters.';
+
+function tempPassword(length=10){
+  const limit=256-(256%tempAlphabet.length);
+  let out='';
+  while(out.length<length){
+    for(const byte of randomBytes(length)){
+      if(byte<limit && out.length<length) out+=tempAlphabet[byte%tempAlphabet.length];
+    }
+  }
+  return out;
+}
+function hashPassword(password,salt=randomBytes(16)){
+  const derived=scryptSync(password,salt,passwordBytes,{N:16384,r:8,p:1});
+  return 'scrypt$16384$8$1$'+salt.toString('base64url')+'$'+derived.toString('base64url');
+}
+function verifyPassword(password,stored){
+  const parts=typeof stored==='string' ? stored.split('$') : [];
+  if(parts.length!==6||parts[0]!=='scrypt') return false;
+  const [,n,r,p,salt,hash]=parts;
+  if(!/^\d{1,7}$/.test(n)||!/^\d{1,3}$/.test(r)||!/^\d{1,3}$/.test(p)) return false;
+  const options={N:Number(n),r:Number(r),p:Number(p)};
+  if(options.N<1024||options.N>1048576||options.r<1||options.r>32||options.p<1||options.p>16) return false;
+  const expected=Buffer.from(hash,'base64url');
+  if(!expected.length||expected.length>64) return false;
+  const derived=scryptSync(password,Buffer.from(salt,'base64url'),expected.length,options);
+  return timingSafeEqual(expected,derived);
+}
+let placeholderHash=null;
+function spendTimeOnUnknownUser(password){
+  placeholderHash ??= hashPassword(randomBytes(24).toString('base64url'));
+  verifyPassword(password,placeholderHash);
+}
+function checkNewPassword(password,username){
+  if(typeof password!=='string'||password.length<8||password.length>128)
+    throw new RequestError(400,'Use a password with 8 to 128 characters.');
+  if(password.trim()!==password)
+    throw new RequestError(400,'Remove the spaces at the start or end of your password.');
+  if(usernameKey(password)===usernameKey(username))
+    throw new RequestError(400,'Choose a password that is different from your username.');
+}
+const lockSeconds = failed => Math.min(60*2**(failed-lockAfter),3600);
+const wrongCredentials = 'Check your username and password.';
 
 function reply(body,status=200,headers={}){
   return Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});
@@ -68,25 +123,73 @@ export function createApi(db, teachers) {
     if(role && row?.role!==role) throw new RequestError(row?403:401,'Sign in with the appropriate account.');
     return row;
   }
-  async function signIn(request,data){
-    const {role,key:accessKey}=data;
-    if(!['student','teacher'].includes(role)||typeof accessKey!=='string'||accessKey.length>128)
-      throw new RequestError(401,'Check your access key.');
-    const accessDigest=digest(accessKey.trim());
-    let teacher=null,student=null;
-    if(role==='teacher'){
-      teacher=[...teachers].find(([,credential])=>credential===accessDigest)?.[0];
-    }else{
-      student=(await db.query('SELECT id FROM mensuration_students WHERE secret=$1',[accessDigest])).rows[0]?.id;
-    }
-    if(!teacher&&!student) throw new RequestError(401,'Check your access key.');
+  async function openSession(request,role,account){
     const old=cookieToken(request), issued=key(32), time=now();
     await db.transaction(async client=>{
       await client.query('DELETE FROM mensuration_sessions WHERE expires<=$1 OR token=$2',[time,old]);
       await client.query(`INSERT INTO mensuration_sessions(token,role,teacher,credential,student,expires)
-        VALUES ($1,$2,$3,$4,$5,$6)`,[digest(issued),role,teacher??null,teacher?accessDigest:null,student??null,time+sessionSeconds]);
+        VALUES ($1,$2,$3,$4,$5,$6)`,[digest(issued),role,role==='teacher'?account.name:null,
+        role==='teacher'?account.credential:null,role==='student'?account.id:null,time+sessionSeconds]);
     });
-    return reply({role},200,cookie(issued));
+    return cookie(issued);
+  }
+  async function teacherSignIn(request,data){
+    const accessKey=data.key;
+    if(typeof accessKey!=='string'||accessKey.length>128) throw new RequestError(401,'Check your access key.');
+    const accessDigest=digest(accessKey.trim());
+    const name=[...teachers].find(([,credential])=>credential===accessDigest)?.[0];
+    if(!name) throw new RequestError(401,'Check your access key.');
+    return reply({role:'teacher',mustChange:false},200,await openSession(request,'teacher',{name,credential:accessDigest}));
+  }
+  async function studentSignIn(request,data){
+    const username=cleanUsername(data.username), password=data.password;
+    if(!username||username.length>40||typeof password!=='string'||!password||password.length>128)
+      throw new RequestError(401,wrongCredentials);
+    const {rows:[student]}=await db.query(
+      'SELECT id,password,must_change,failed,locked_until FROM mensuration_students WHERE username_key=$1',[usernameKey(username)]
+    );
+    if(!student||!student.password){
+      spendTimeOnUnknownUser(password);
+      throw new RequestError(401,wrongCredentials);
+    }
+    const time=now(), lockedUntil=student.locked_until===null?0:Number(student.locked_until);
+    if(lockedUntil>time){
+      const minutes=Math.max(1,Math.ceil((lockedUntil-time)/60));
+      throw new RequestError(429,`Too many sign-in attempts. Wait ${minutes} minute${minutes===1?'':'s'}, or ask your teacher to reset your password.`);
+    }
+    if(!verifyPassword(password,student.password)){
+      const failed=student.failed+1;
+      await db.query('UPDATE mensuration_students SET failed=$1, locked_until=$2 WHERE id=$3',
+        [failed,failed>=lockAfter?time+lockSeconds(failed):null,student.id]);
+      throw new RequestError(401,wrongCredentials);
+    }
+    await db.query('UPDATE mensuration_students SET failed=0, locked_until=NULL WHERE id=$1',[student.id]);
+    const headers=await openSession(request,'student',student);
+    return reply({role:'student',mustChange:student.must_change===true},200,headers);
+  }
+  async function signIn(request,data){
+    if(data.role==='teacher') return await teacherSignIn(request,data);
+    if(data.role==='student') return await studentSignIn(request,data);
+    throw new RequestError(401,wrongCredentials);
+  }
+  async function studentFlags(id){
+    const {rows:[row]}=await db.query('SELECT username,must_change FROM mensuration_students WHERE id=$1',[id]);
+    if(!row) throw new RequestError(401,'Student account unavailable.');
+    return {username:row.username,mustChange:row.must_change===true};
+  }
+  async function changePassword(account,data,token){
+    const {rows:[student]}=await db.query('SELECT username,password FROM mensuration_students WHERE id=$1',[account.student]);
+    if(!student?.password||typeof data.currentPassword!=='string'||!verifyPassword(data.currentPassword,student.password))
+      throw new RequestError(401,'Check your current password.');
+    checkNewPassword(data.newPassword,student.username);
+    if(verifyPassword(data.newPassword,student.password))
+      throw new RequestError(400,'Choose a password you have not used before.');
+    await db.transaction(async client=>{
+      await client.query('UPDATE mensuration_students SET password=$1, must_change=false, failed=0, locked_until=NULL WHERE id=$2',
+        [hashPassword(data.newPassword),account.student]);
+      await client.query('DELETE FROM mensuration_sessions WHERE student=$1 AND token<>$2',[account.student,token]);
+    });
+    return reply({ok:true,mustChange:false});
   }
   async function studentRecord(id){
     const {rows:[row]}=await db.query(`SELECT s.id,s.code,s.revision,s.progress,s.saved_at,c.label
@@ -94,6 +197,14 @@ export function createApi(db, teachers) {
     if(!row) throw new RequestError(401,'Student account unavailable.');
     return {id:row.id,code:row.code,classLabel:row.label,revision:row.revision,progress:row.progress,
       savedAt:row.saved_at===null?null:Number(row.saved_at)};
+  }
+  async function studentOverview(id){
+    const {rows:[row]}=await db.query(`SELECT s.code,s.username,s.progress,s.saved_at,s.must_change,c.label
+      FROM mensuration_students s JOIN mensuration_classes c ON s.classroom=c.id WHERE s.id=$1`,[id]);
+    if(!row) throw new RequestError(401,'Student account unavailable.');
+    const summary=studentSummary(row);
+    return {code:row.code,username:row.username,mustChange:row.must_change===true,classLabel:row.label,
+      savedAt:summary.savedAt,section:summary.section,activity:summary.activity,sectionNames:sections,sections:summary.sections};
   }
   async function saveProgress(student,data){
     if(data.studentId!==student) throw new RequestError(403,'The signed-in student changed. Sign in again to sync.');
@@ -116,28 +227,68 @@ export function createApi(db, teachers) {
     );
     if(!classroom) throw new RequestError(404,'Class not found.');
     const {rows}=await db.query(
-      'SELECT code,progress,saved_at FROM mensuration_students WHERE classroom=$1 ORDER BY id',[classId]
+      'SELECT code,username,progress,saved_at,must_change FROM mensuration_students WHERE classroom=$1 ORDER BY id',[classId]
     );
-    return reply({class:classroom,students:rows.map(studentSummary)});
+    return reply({class:classroom,students:rows.map(row=>({
+      ...studentSummary(row),username:row.username,mustChange:row.must_change===true
+    }))});
   }
-  async function createStudents(teacher,classId,count){
-    if(!integer(count,1,50)) throw new RequestError(400,'Create 1 to 50 student keys at a time.');
+  async function createStudents(teacher,classId,usernames){
+    if(!Array.isArray(usernames)||!usernames.length||usernames.length>50)
+      throw new RequestError(400,'Add 1 to 50 usernames at a time.');
+    const names=usernames.map(cleanUsername), keys=names.map(usernameKey);
+    if(names.some(name=>!validUsername(name))) throw new RequestError(400,usernameError);
+    if(new Set(keys).size!==keys.length) throw new RequestError(400,'Each username in the list must be different.');
     const students=await db.transaction(async client=>{
       const assigned=await client.query(
         'SELECT id FROM mensuration_classes WHERE id=$1 AND teacher=$2 FOR UPDATE',[classId,teacher]
       );
       if(!assigned.rows.length) throw new RequestError(404,'Class not found.');
       const {rows:[row]}=await client.query('SELECT COUNT(*)::integer AS count FROM mensuration_students WHERE classroom=$1',[classId]);
-      if(row.count+count>200) throw new RequestError(400,'This class can have up to 200 student codes.');
+      if(row.count+names.length>200) throw new RequestError(400,'This class can have up to 200 students.');
+      const taken=await client.query('SELECT username_key FROM mensuration_students WHERE username_key = ANY($1::text[])',[keys]);
+      if(taken.rows.length){
+        const clash=names[keys.indexOf(taken.rows[0].username_key)];
+        throw new RequestError(409,`The username "${clash}" is already taken. Add a class or number, for example "${clash} 3B".`);
+      }
       const issued=[];
-      for(let n=row.count+1;n<=row.count+count;n++){
-        const code='S'+String(n).padStart(2,'0'), secret=key(18);
-        await client.query('INSERT INTO mensuration_students(classroom,code,secret) VALUES ($1,$2,$3)',[classId,code,digest(secret)]);
-        issued.push({code,key:secret});
+      for(let n=0;n<names.length;n++){
+        const code='S'+String(row.count+n+1).padStart(2,'0'), password=tempPassword();
+        await client.query(`INSERT INTO mensuration_students(classroom,code,username,username_key,password,must_change)
+          VALUES ($1,$2,$3,$4,$5,true)`,[classId,code,names[n],keys[n],hashPassword(password)]);
+        issued.push({code,username:names[n],password});
       }
       return issued;
     });
     return reply({students},201);
+  }
+  async function issueAccount(teacher,classId,code,data){
+    const renaming=data.username!==undefined&&data.username!==null;
+    const name=renaming?cleanUsername(data.username):null;
+    if(renaming&&!validUsername(name)) throw new RequestError(400,usernameError);
+    const result=await db.transaction(async client=>{
+      const {rows:[student]}=await client.query(`SELECT s.id,s.code,s.username,s.password
+        FROM mensuration_students s JOIN mensuration_classes c ON s.classroom=c.id
+        WHERE c.id=$1 AND c.teacher=$2 AND s.code=$3`,[classId,teacher,code]);
+      if(!student) throw new RequestError(404,'Student not found.');
+      const nextName=renaming?name:student.username;
+      if(!nextName) throw new RequestError(400,'Enter a username for this student.');
+      if(renaming&&usernameKey(name)!==usernameKey(student.username||'')){
+        const clash=await client.query('SELECT 1 FROM mensuration_students WHERE username_key=$1 AND id<>$2',[usernameKey(name),student.id]);
+        if(clash.rows.length)
+          throw new RequestError(409,`The username "${name}" is already taken. Add a class or number, for example "${name} 3B".`);
+        await client.query('UPDATE mensuration_students SET username=$1, username_key=$2 WHERE id=$3',[name,usernameKey(name),student.id]);
+      }
+      let password=null;
+      if(data.reset===true||!student.password){
+        password=tempPassword();
+        await client.query('UPDATE mensuration_students SET password=$1, must_change=true, failed=0, locked_until=NULL WHERE id=$2',
+          [hashPassword(password),student.id]);
+        await client.query('DELETE FROM mensuration_sessions WHERE student=$1',[student.id]);
+      }
+      return {code:student.code,username:nextName,password};
+    });
+    return reply(result);
   }
   return async function dispatch(request){
     try{
@@ -146,16 +297,31 @@ export function createApi(db, teachers) {
       const data=['POST','PUT'].includes(method) ? await bodyOf(request) : {};
       if(route==='/api/session'){
         if(method==='POST') return await signIn(request,data);
-        if(method==='GET') return reply({role:(await session(request))?.role||null});
+        const row=await session(request);
+        if(!row) return reply({role:null,mustChange:false});
+        const mustChange=row.role==='student' ? (await studentFlags(row.student)).mustChange : false;
+        return reply({role:row.role,mustChange});
       }
       if(route==='/api/sign-out'&&method==='POST'){
         await db.query('DELETE FROM mensuration_sessions WHERE token=$1',[cookieToken(request)]);
         return reply({ok:true},200,cookie('',0));
       }
+      if(route==='/api/password'&&method==='POST'){
+        const account=await session(request,'student');
+        return await changePassword(account,data,cookieToken(request));
+      }
       if(route==='/api/progress'){
         const account=await session(request,'student');
         if(method==='GET') return reply(await studentRecord(account.student));
-        if(method==='PUT') return await saveProgress(account.student,data);
+        if(method==='PUT'){
+          if((await studentFlags(account.student)).mustChange)
+            throw new RequestError(403,'Create a new password before saving progress.');
+          return await saveProgress(account.student,data);
+        }
+      }
+      if(route==='/api/me'){
+        const account=await session(request,'student');
+        if(method==='GET') return reply(await studentOverview(account.student));
       }
       if(route==='/api/classes'){
         const account=await session(request,'teacher');
@@ -175,7 +341,12 @@ export function createApi(db, teachers) {
         const account=await session(request,'teacher');
         const classId=Number(match[1]);
         if(method==='GET'&&!match[2]) return await roster(account.teacher,classId);
-        if(method==='POST'&&match[2]) return await createStudents(account.teacher,classId,data.count);
+        if(method==='POST'&&match[2]) return await createStudents(account.teacher,classId,data.usernames);
+      }
+      const accountMatch=/^\/api\/classes\/(\d{1,10})\/students\/([A-Za-z0-9]{1,12})\/account$/.exec(route);
+      if(accountMatch && method==='POST' && integer(Number(accountMatch[1]),1,2147483647)){
+        const account=await session(request,'teacher');
+        return await issueAccount(account.teacher,Number(accountMatch[1]),accountMatch[2],data);
       }
       throw new RequestError(404,'Page not found.');
     }catch(error){

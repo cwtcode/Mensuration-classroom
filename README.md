@@ -19,7 +19,11 @@ A GitHub-ready project with the connected student workbook, teacher dashboard, a
    node -e "console.log(require('node:crypto').randomBytes(24).toString('base64url'))"
    ```
 
-5. Open **`/teacher`** on your Netlify site and enter the teacher key. Create a class, generate student keys, and download the key list. Share the site’s homepage with students and give each student only their own key. They use it on every device.
+5. Open **`/teacher`** on your Netlify site and enter the teacher key. Create a class, then type the usernames you want to issue (one per line) to create student accounts. The dashboard shows each username with a one-time temporary password; download the list or copy it, and give each student only their own account. Students sign in with their username and temporary password on every device and must choose their own password the first time.
+
+Students sign in at **`/login`** or from the workbook’s class connection panel. After signing in, the page shows the student their own saved progress by section — activities completed, formulas written from memory, quiz questions and mastery — with a link back into the workbook. It reads the same account record as the workbook, so nothing extra is stored. Students never see classmates’ records, and the server stores only a salted password hash.
+
+Passwords are never stored in plain text and are never shown again after they are issued. A student who forgets their password asks the teacher, who can reset it from the dashboard to a new temporary password; the old password and any open sessions stop working. Repeated wrong passwords pause sign-in for that account for a few minutes.
 
 The homepage shows saved tutorial and quiz progress for each section. Students can start either activity from the dashboard. Every five different quiz questions attempted earns a badge. Students can download earned cards and badges as PNG images, or share them through the device share menu where available. The teacher dashboard shows quiz completion separately from tutorials and formula mastery.
 
@@ -38,7 +42,7 @@ Set `WORKBOOK_TEACHERS` to a JSON object with one entry per teacher, using disti
 | Path | Purpose |
 | --- | --- |
 | `src/` | Editable learning activities, workbook logic, reward illustrations, and styles |
-| `public/` | Netlify site output, teacher dashboard, and standalone workbook |
+| `public/` | Netlify site output, student sign-in page, teacher dashboard, and standalone workbook |
 | `netlify/functions/` and `server/` | Classroom API, PostgreSQL schema, and progress validation |
 | `local/` | Optional Python and SQLite edition with separate instructions |
 

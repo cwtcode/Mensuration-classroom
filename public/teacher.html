@@ -28,14 +28,20 @@
     </div>
     <section id="roster" class="panel" hidden>
       <div class="roster-head"><div><h2 id="roster-label"></h2><p id="roster-summary"></p></div><button id="refresh">Refresh progress</button></div>
-      <form id="new-students"><label>Number of student keys <input name="count" type="number" value="1" min="1" max="50" required></label><button>Create student keys</button></form>
-      <section id="keys-panel" hidden>
-        <h3>New student keys</h3><p>Save these keys now. Give each student only their own key.</p>
-        <textarea id="student-keys" readonly rows="4" aria-label="New student keys"></textarea>
-        <button id="download-keys">Download keys as CSV</button>
+      <form id="new-students" class="stack">
+        <label for="usernames">Student usernames, one per line</label>
+        <textarea id="usernames" name="usernames" rows="4" required placeholder="Chan Tai Man&#10;Lee Ka Yee" aria-describedby="usernames-note"></textarea>
+        <p id="usernames-note" class="table-note">Use each student’s name or number. Each username must be unique across the school.</p>
+        <button class="primary">Create student accounts</button>
+      </form>
+      <section id="accounts-panel" hidden>
+        <h3>New student accounts</h3>
+        <p>Save these now. Each password is shown once, so give each student only their own username and password.</p>
+        <textarea id="student-accounts" readonly rows="4" aria-label="New student accounts"></textarea>
+        <button id="download-accounts">Download accounts as CSV</button>
       </section>
       <div class="table-window"><table id="progress-table"></table></div>
-      <p id="roster-empty">Create a student key to add a learner to this class.</p>
+      <p id="roster-empty">Create a student account to add a learner to this class.</p>
     </section>
   </section>
 </main>

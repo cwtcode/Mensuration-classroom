@@ -15,6 +15,11 @@
   status = 200
 
 [[redirects]]
+  from = "/login"
+  to = "/login.html"
+  status = 200
+
+[[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/workbook-api/:splat"
   status = 200

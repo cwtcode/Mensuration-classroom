@@ -1,12 +1,15 @@
 """Same-origin workbook and progress service. Requires Python 3.10+."""
 import argparse
+import base64
 import contextlib
 import hashlib
+import hmac
 import json
 import re
 import secrets
 import sqlite3
 import time
+import unicodedata
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,18 +22,102 @@ LESSONS = CATALOG["lessons"]
 ROUTES = {step["r"] for section in LESSONS for step in section} - {""}
 MAX_BODY = 8 * 1024 * 1024
 SESSION_SECONDS = 14 * 86400
+LOCK_AFTER = 5
+TEMP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+WRONG_CREDENTIALS = "Check your username and password."
+STUDENTS_TABLE = (
+    "CREATE TABLE students(id INTEGER PRIMARY KEY, classroom INTEGER NOT NULL REFERENCES classes(id),"
+    " code TEXT NOT NULL, username TEXT, username_key TEXT UNIQUE, password TEXT,"
+    " must_change INTEGER NOT NULL DEFAULT 1, failed INTEGER NOT NULL DEFAULT 0, locked_until INTEGER,"
+    " progress TEXT, revision INTEGER NOT NULL DEFAULT 0, saved_at INTEGER,"
+    " UNIQUE(classroom, code))"
+)
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS teachers(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, secret TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS classes(id INTEGER PRIMARY KEY, teacher INTEGER NOT NULL REFERENCES teachers(id), label TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS students(id INTEGER PRIMARY KEY, classroom INTEGER NOT NULL REFERENCES classes(id),
-    code TEXT NOT NULL, secret TEXT UNIQUE NOT NULL, progress TEXT, revision INTEGER NOT NULL DEFAULT 0, saved_at INTEGER,
-    UNIQUE(classroom, code));
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, role TEXT NOT NULL, account INTEGER NOT NULL, expires INTEGER NOT NULL);
 """
 
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def b64(raw):
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def unb64(value):
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def clean_username(value):
+    if not isinstance(value, str):
+        return ""
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", value)).strip()
+
+
+def username_key(value):
+    return clean_username(value).lower()
+
+
+def valid_username(value):
+    name = clean_username(value)
+    return 2 <= len(name) <= 40 and not re.search(r"[\x00-\x1f\x7f]", name)
+
+
+def temp_password(length=10):
+    limit = 256 - (256 % len(TEMP_ALPHABET))
+    out = []
+    while len(out) < length:
+        for byte in secrets.token_bytes(length):
+            if byte < limit and len(out) < length:
+                out.append(TEMP_ALPHABET[byte % len(TEMP_ALPHABET)])
+    return "".join(out)
+
+
+def hash_password(password, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    derived = hashlib.scrypt(password.encode(), salt=salt, n=16384, r=8, p=1, dklen=32)
+    return f"scrypt$16384$8$1${b64(salt)}${b64(derived)}"
+
+
+def verify_password(password, stored):
+    try:
+        scheme, n, r, p, salt, expected = str(stored).split("$")
+        n, r, p = int(n), int(r), int(p)
+        if scheme != "scrypt" or not (1024 <= n <= 1048576 and 1 <= r <= 32 and 1 <= p <= 16):
+            return False
+        raw = unb64(expected)
+        if not 0 < len(raw) <= 64:
+            return False
+        derived = hashlib.scrypt(password.encode(), salt=unb64(salt), n=n, r=r, p=p, dklen=len(raw))
+        return hmac.compare_digest(raw, derived)
+    except (ValueError, TypeError):
+        return False
+
+
+def lock_seconds(failed):
+    return min(60 * 2 ** (failed - LOCK_AFTER), 3600)
+
+
+_PLACEHOLDER_HASH = None
+
+
+def spend_time_on_unknown_user(password):
+    global _PLACEHOLDER_HASH
+    if _PLACEHOLDER_HASH is None:
+        _PLACEHOLDER_HASH = hash_password(secrets.token_urlsafe(24))
+    verify_password(password, _PLACEHOLDER_HASH)
+
+
+def check_new_password(password, username):
+    if not isinstance(password, str) or not 8 <= len(password) <= 128:
+        raise HttpError(400, "Use a password with 8 to 128 characters.")
+    if password.strip() != password:
+        raise HttpError(400, "Remove the spaces at the start or end of your password.")
+    if username_key(password) == username_key(username):
+        raise HttpError(400, "Choose a password that is different from your username.")
 
 
 @contextlib.contextmanager
@@ -46,6 +133,20 @@ def initialize(path):
     with database(path) as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(students)")}
+        if "username" in columns:
+            return
+        # Older databases kept one access key per student. Keep the progress and drop the keys.
+        db.execute("PRAGMA foreign_keys=OFF")
+        if columns:
+            db.execute("ALTER TABLE students RENAME TO students_with_keys")
+            db.execute(STUDENTS_TABLE)
+            db.execute("INSERT INTO students(id, classroom, code, progress, revision, saved_at)"
+                       " SELECT id, classroom, code, progress, revision, saved_at FROM students_with_keys")
+            db.execute("DROP TABLE students_with_keys")
+        else:
+            db.execute(STUDENTS_TABLE)
+        db.execute("PRAGMA foreign_keys=ON")
 
 
 def integer(value, low, high):
@@ -227,22 +328,59 @@ class Handler(BaseHTTPRequestHandler):
         return {"Set-Cookie": f"workbook_session={token}; Path=/; Max-Age={age}; HttpOnly; SameSite=Strict{secure}"}
 
     def login(self, db, data):
-        role, key = data.get("role"), data.get("key")
-        if role not in ("student", "teacher") or not isinstance(key, str) or len(key) > 128:
-            raise HttpError(401, "Check your access key.")
-        table = {"teacher":"teachers", "student":"students"}[role]
-        account = db.execute(f"SELECT id FROM {table} WHERE secret=?", (digest(key.strip()),)).fetchone()
-        if not account:
-            raise HttpError(401, "Check your access key.")
+        role = data.get("role")
+        if role == "teacher":
+            key = data.get("key")
+            if not isinstance(key, str) or len(key) > 128:
+                raise HttpError(401, "Check your access key.")
+            account = db.execute("SELECT id FROM teachers WHERE secret=?", (digest(key.strip()),)).fetchone()
+            if not account:
+                raise HttpError(401, "Check your access key.")
+            account_id, must_change = account["id"], False
+        elif role == "student":
+            username, password = clean_username(data.get("username")), data.get("password")
+            if not username or len(username) > 40 or not isinstance(password, str) or not password or len(password) > 128:
+                raise HttpError(401, WRONG_CREDENTIALS)
+            student = db.execute("SELECT id, password, must_change, failed, locked_until FROM students WHERE username_key=?",
+                                 (username_key(username),)).fetchone()
+            if not student or not student["password"]:
+                spend_time_on_unknown_user(password)
+                raise HttpError(401, WRONG_CREDENTIALS)
+            now = int(time.time())
+            locked_until = student["locked_until"] or 0
+            if locked_until > now:
+                minutes = max(1, -(-(locked_until - now) // 60))
+                raise HttpError(429, f"Too many sign-in attempts. Wait {minutes} minute{'' if minutes == 1 else 's'},"
+                                      " or ask your teacher to reset your password.")
+            if not verify_password(password, student["password"]):
+                failed = student["failed"] + 1
+                db.execute("UPDATE students SET failed=?, locked_until=? WHERE id=?",
+                           (failed, now + lock_seconds(failed) if failed >= LOCK_AFTER else None, student["id"]))
+                db.commit()
+                raise HttpError(401, WRONG_CREDENTIALS)
+            db.execute("UPDATE students SET failed=0, locked_until=NULL WHERE id=?", (student["id"],))
+            account_id, must_change = student["id"], bool(student["must_change"])
+        else:
+            raise HttpError(401, WRONG_CREDENTIALS)
         old = self.session(db)
         if old:
             db.execute("DELETE FROM sessions WHERE token=?", (old["token"],))
         now = int(time.time())
         db.execute("DELETE FROM sessions WHERE expires<=?", (now,))
         token = secrets.token_urlsafe(32)
-        db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (digest(token), role, account["id"], now+SESSION_SECONDS))
+        db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (digest(token), role, account_id, now+SESSION_SECONDS))
         db.commit()
-        self.json({"role":role}, extra=self.cookie(token))
+        self.json({"role":role, "mustChange":must_change}, extra=self.cookie(token))
+
+    def student_overview(self, db, student_id):
+        row = db.execute("SELECT s.*, c.label FROM students s JOIN classes c ON c.id=s.classroom WHERE s.id=?",
+                         (student_id,)).fetchone()
+        if not row:
+            raise HttpError(401, "Student account unavailable.")
+        record = summary(row)
+        return {"code":row["code"], "username":row["username"], "mustChange":bool(row["must_change"]),
+                "classLabel":row["label"], "savedAt":record["savedAt"], "section":record["section"],
+                "activity":record["activity"], "sectionNames":SECTIONS, "sections":record["sections"]}
 
     def student_data(self, db, student_id):
         row = db.execute("""SELECT s.*, c.label FROM students s JOIN classes c ON c.id=s.classroom
@@ -263,18 +401,45 @@ class Handler(BaseHTTPRequestHandler):
             return self.login(db, data)
         if route == "/api/session" and method == "GET":
             session = self.session(db)
-            return self.json({"role": session["role"] if session else None})
+            if not session:
+                return self.json({"role":None, "mustChange":False})
+            must_change = False
+            if session["role"] == "student":
+                row = db.execute("SELECT must_change FROM students WHERE id=?", (session["account"],)).fetchone()
+                must_change = bool(row and row["must_change"])
+            return self.json({"role":session["role"], "mustChange":must_change})
         if route == "/api/sign-out" and method == "POST":
             session = self.session(db)
             if session:
                 db.execute("DELETE FROM sessions WHERE token=?", (session["token"],))
             db.commit()
             return self.json({"ok":True}, extra=self.cookie(age=0))
+        if route == "/api/password" and method == "POST":
+            account = self.session(db, "student")
+            student = db.execute("SELECT username, password FROM students WHERE id=?", (account["account"],)).fetchone()
+            current, new = data.get("currentPassword"), data.get("newPassword")
+            if not student or not student["password"] or not isinstance(current, str) \
+                    or not verify_password(current, student["password"]):
+                raise HttpError(401, "Check your current password.")
+            check_new_password(new, student["username"])
+            if verify_password(new, student["password"]):
+                raise HttpError(400, "Choose a password you have not used before.")
+            db.execute("UPDATE students SET password=?, must_change=0, failed=0, locked_until=NULL WHERE id=?",
+                       (hash_password(new), account["account"]))
+            db.execute("DELETE FROM sessions WHERE role='student' AND account=? AND token<>?",
+                       (account["account"], account["token"]))
+            db.commit()
+            return self.json({"ok":True, "mustChange":False})
+        if route == "/api/me" and method == "GET":
+            return self.json(self.student_overview(db, self.session(db, "student")["account"]))
         if route == "/api/progress":
             account = self.session(db, "student")["account"]
             if method == "GET":
                 return self.json(self.student_data(db, account))
             if method == "PUT":
+                stored = db.execute("SELECT must_change FROM students WHERE id=?", (account,)).fetchone()
+                if stored and stored["must_change"]:
+                    raise HttpError(403, "Create a new password before saving progress.")
                 if type(data.get("studentId")) is not int or data["studentId"] != account:
                     raise HttpError(403, "The signed-in student changed. Sign in again to sync.")
                 revision = data.get("revision")
@@ -311,24 +476,68 @@ class Handler(BaseHTTPRequestHandler):
             class_id = int(match[1])
             record = self.class_record(db, account, class_id)
             if method == "GET" and not match[2]:
-                rows = db.execute("SELECT * FROM students WHERE classroom=? ORDER BY id", (class_id,))
-                return self.json({"class":dict(record), "students":[summary(row) for row in rows]})
+                rows = db.execute("SELECT * FROM students WHERE classroom=? ORDER BY id", (class_id,)).fetchall()
+                return self.json({"class":dict(record), "students":[
+                    {**summary(row), "username":row["username"], "mustChange":bool(row["must_change"])} for row in rows]})
             if method == "POST" and match[2]:
-                count = data.get("count")
-                if not integer(count, 1, 50):
-                    raise ValueError("Create 1 to 50 student keys at a time.")
+                usernames = data.get("usernames")
+                if not isinstance(usernames, list) or not 1 <= len(usernames) <= 50:
+                    raise HttpError(400, "Add 1 to 50 usernames at a time.")
+                names = [clean_username(name) for name in usernames]
+                keys = [username_key(name) for name in names]
+                if any(not valid_username(name) for name in names):
+                    raise HttpError(400, "Each username needs 2 to 40 characters.")
+                if len(set(keys)) != len(keys):
+                    raise HttpError(400, "Each username in the list must be different.")
                 db.execute("BEGIN IMMEDIATE")
                 start = db.execute("SELECT COUNT(*) FROM students WHERE classroom=?", (class_id,)).fetchone()[0]
-                if start+count > 200:
-                    raise ValueError("This class already has the maximum of 200 student codes.")
+                if start + len(names) > 200:
+                    raise HttpError(400, "This class can have up to 200 students.")
+                clash = db.execute("SELECT username_key FROM students WHERE username_key IN ({})".format(",".join("?" * len(keys))),
+                                   keys).fetchone()
+                if clash:
+                    name = names[keys.index(clash["username_key"])]
+                    raise HttpError(409, f'The username "{name}" is already taken. Add a class or number, for example "{name} 3B".')
                 students = []
-                for number in range(start+1, start+count+1):
-                    code = f"S{number:02}"
-                    key = secrets.token_urlsafe(18)
-                    db.execute("INSERT INTO students(classroom,code,secret) VALUES (?,?,?)", (class_id,code,digest(key)))
-                    students.append({"code":code, "key":key})
+                for index, name in enumerate(names):
+                    code = f"S{start+index+1:02}"
+                    password = temp_password()
+                    db.execute("INSERT INTO students(classroom,code,username,username_key,password,must_change)"
+                               " VALUES (?,?,?,?,?,1)", (class_id, code, name, keys[index], hash_password(password)))
+                    students.append({"code":code, "username":name, "password":password})
                 db.commit()
                 return self.json({"students":students}, 201)
+        account_match = re.fullmatch(r"/api/classes/(\d{1,12})/students/([A-Za-z0-9]{1,12})/account", route)
+        if account_match and method == "POST":
+            account = self.session(db, "teacher")["account"]
+            class_id, code = int(account_match[1]), account_match[2]
+            self.class_record(db, account, class_id)
+            renaming = data.get("username") is not None
+            name = clean_username(data.get("username")) if renaming else None
+            if renaming and not valid_username(name):
+                raise HttpError(400, "Each username needs 2 to 40 characters.")
+            student = db.execute("SELECT id, code, username, password FROM students WHERE classroom=? AND code=?",
+                                 (class_id, code)).fetchone()
+            if not student:
+                raise HttpError(404, "Student not found.")
+            next_name = name if renaming else student["username"]
+            if not next_name:
+                raise HttpError(400, "Enter a username for this student.")
+            if renaming and username_key(name) != username_key(student["username"] or ""):
+                clash = db.execute("SELECT 1 FROM students WHERE username_key=? AND id<>?",
+                                   (username_key(name), student["id"])).fetchone()
+                if clash:
+                    raise HttpError(409, f'The username "{name}" is already taken. Add a class or number, for example "{name} 3B".')
+                db.execute("UPDATE students SET username=?, username_key=? WHERE id=?",
+                           (name, username_key(name), student["id"]))
+            password = None
+            if data.get("reset") is True or not student["password"]:
+                password = temp_password()
+                db.execute("UPDATE students SET password=?, must_change=1, failed=0, locked_until=NULL WHERE id=?",
+                           (hash_password(password), student["id"]))
+                db.execute("DELETE FROM sessions WHERE role='student' AND account=?", (student["id"],))
+            db.commit()
+            return self.json({"code":student["code"], "username":next_name, "password":password})
         raise HttpError(404, "Page not found.")
 
     def respond(self):
@@ -338,6 +547,9 @@ class Handler(BaseHTTPRequestHandler):
             "/teacher":("teacher.html","text/html; charset=utf-8"),
             "/teacher.js":("teacher.js","text/javascript; charset=utf-8"),
             "/teacher.css":("teacher.css","text/css; charset=utf-8"),
+            "/login":("login.html","text/html; charset=utf-8"),
+            "/login.js":("login.js","text/javascript; charset=utf-8"),
+            "/login.css":("login.css","text/css; charset=utf-8"),
             "/mensuration-iii.html":("mensuration-iii.html","text/html; charset=utf-8"),
             "/download/backend":("mensuration-backend.zip","application/zip"),
         }

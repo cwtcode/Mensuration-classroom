@@ -26,6 +26,14 @@ const schema = `
   );
   CREATE INDEX IF NOT EXISTS mensuration_classes_owner ON mensuration_classes(teacher);
   CREATE INDEX IF NOT EXISTS mensuration_sessions_expires ON mensuration_sessions(expires);
+  ALTER TABLE mensuration_students ALTER COLUMN secret DROP NOT NULL;
+  ALTER TABLE mensuration_students ADD COLUMN IF NOT EXISTS username text;
+  ALTER TABLE mensuration_students ADD COLUMN IF NOT EXISTS username_key text;
+  ALTER TABLE mensuration_students ADD COLUMN IF NOT EXISTS password text;
+  ALTER TABLE mensuration_students ADD COLUMN IF NOT EXISTS must_change boolean NOT NULL DEFAULT true;
+  ALTER TABLE mensuration_students ADD COLUMN IF NOT EXISTS failed integer NOT NULL DEFAULT 0;
+  ALTER TABLE mensuration_students ADD COLUMN IF NOT EXISTS locked_until bigint;
+  CREATE UNIQUE INDEX IF NOT EXISTS mensuration_students_username_key ON mensuration_students(username_key);
 `;
 
 export function createDatabase(connectionString) {

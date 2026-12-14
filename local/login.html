@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#183f38">
+<title>Student sign-in · Mensuration (III)</title>
+<link rel="stylesheet" href="/login.css">
+<script src="/login.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 44 44" aria-hidden="true"><path fill="#b6d1aa" d="M2 32 16 7l7 12-8 13Z"/><path fill="#e5ac72" d="m17 33 12-21 13 21Z"/><path d="m29 12 1 21" fill="none" stroke="#8c6b43"/><path fill="none" stroke="#f4efce" stroke-width="1.4" d="M3 36h38"/></svg>
+      Mensuration <span class="italic">(III)</span>
+    </div>
+    <nav aria-label="Site">
+      <a href="/">Workbook</a>
+      <a href="/teacher">Teacher dashboard</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="kicker">OJM 3B · Chapter 10</p>
+  <h1 id="page-title">Student sign-in</h1>
+  <p id="status" class="status" role="status">Checking your sign-in…</p>
+
+  <section id="sign-in" class="panel" hidden>
+    <h2>Sign in with your username</h2>
+    <p>Use the username and password your teacher gave you. The same account works on every device, so your progress stays in one place and your teacher can see how far you have got.</p>
+    <form id="sign-in-form" class="stack">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" required maxlength="40" autocomplete="username" spellcheck="false" autocapitalize="none">
+      <label for="password">Password</label>
+      <div class="keyrow">
+        <input id="password" name="password" type="password" required maxlength="128" autocomplete="current-password">
+        <button type="button" id="toggle-password" aria-pressed="false">Show</button>
+      </div>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+    <p class="fine">You stay signed in on this device for 14 days. On a shared computer, use <b>Sign out</b> when you finish.</p>
+    <p class="fine">Forgot your password? Ask your teacher to reset it for you.</p>
+    <p class="fine">No account yet? <a href="/">Continue without signing in</a>. Your work then stays on this device only.</p>
+  </section>
+
+  <section id="password-panel" class="panel" hidden>
+    <h2 id="new-password-title">Create your own password</h2>
+    <p id="new-password-note">Your teacher gave you a temporary password. Choose your own password before you continue.</p>
+    <form id="password-form" class="stack">
+      <label for="current-password">Current password</label>
+      <input id="current-password" name="currentPassword" type="password" required maxlength="128" autocomplete="current-password">
+      <label for="new-password">New password</label>
+      <input id="new-password" name="newPassword" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+      <label for="repeat-password">Repeat new password</label>
+      <input id="repeat-password" name="repeatPassword" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+      <p class="fine">Use at least 8 characters, and do not use your name.</p>
+      <p id="password-status" class="status" role="status"></p>
+      <div class="toolrow">
+        <button class="primary" type="submit">Save password</button>
+        <button type="button" id="password-cancel">Cancel</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="teacher-note" class="panel" hidden>
+    <h2>You are signed in as a teacher</h2>
+    <p>Teacher keys open the class dashboard, not the student view.</p>
+    <p><a class="primary linkbutton" href="/teacher">Open the teacher dashboard</a></p>
+  </section>
+
+  <section id="account" hidden>
+    <div class="panel account-head">
+      <div>
+        <p class="kicker" id="account-class"></p>
+        <h2 id="account-name"></h2>
+        <p class="fine" id="account-saved"></p>
+      </div>
+      <div class="toolrow">
+        <a class="primary linkbutton" href="/">Open my workbook</a>
+        <button type="button" id="refresh">Refresh</button>
+        <button type="button" id="change-password">Change password</button>
+        <button type="button" id="sign-out">Sign out</button>
+      </div>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <section class="panel">
+      <h2>My progress by section</h2>
+      <p class="fine">Saved to your class account. Open the workbook to continue from where you stopped.</p>
+      <div class="tablewrap">
+        <table id="progress-table">
+          <caption class="table-note">Completed activities by section</caption>
+        </table>
+      </div>
+      <p id="empty-note" class="fine" hidden>No saved activity yet. Open the workbook and complete a step to start your record.</p>
+    </section>
+  </section>
+
+  <noscript><p class="panel">This page needs JavaScript. Open the <a href="/">workbook</a> instead.</p></noscript>
+</main>
+
+<footer class="foot">
+  <span>Progress is stored on the class server. Draft answers stay in your browser.</span>
+  <nav><a href="/mensuration-iii.html">Download the offline workbook</a></nav>
+</footer>
+</body>
+</html>

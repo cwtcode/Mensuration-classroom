@@ -1,6 +1,6 @@
 const el = id => document.getElementById(id);
 let activeClass = null;
-let issuedKeys = [];
+let issuedAccounts = [];
 let sections = [];
 let rosterRequest = 0;
 let updating = false;
@@ -25,21 +25,25 @@ function showSignedOut(){
   rosterRequest++;
   rosterVersion++;
   activeClass = null;
-  clearKeys();
+  clearAccounts();
   el('progress-table').replaceChildren();
   el('teacher-content').hidden = true;
   el('teacher-sign-in').hidden = false;
 }
 function node(tag, text, className){
   const item = document.createElement(tag);
-  if(text!==undefined) item.textContent = text;
+  if(text !== undefined) item.textContent = text;
   if(className) item.className = className;
   return item;
 }
-function clearKeys(){
-  issuedKeys = [];
-  el('student-keys').value = '';
-  el('keys-panel').hidden = true;
+function clearAccounts(){
+  issuedAccounts = [];
+  el('student-accounts').value = '';
+  el('accounts-panel').hidden = true;
+}
+function showAccounts(){
+  el('student-accounts').value = issuedAccounts.map(item=>item.code+'  '+item.username+'  '+item.password).join('\n');
+  el('accounts-panel').hidden = false;
 }
 async function loadClasses(preferred){
   const data = await api('classes');
@@ -55,6 +59,35 @@ async function loadClasses(preferred){
   if(activeClass) await refresh();
   else status('Create a class to get started.');
 }
+function accountForm(student){
+  const form = document.createElement('form');
+  form.className = 'account-form';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.name = 'username';
+  input.value = student.username || '';
+  input.maxLength = 40;
+  input.placeholder = 'Username';
+  input.setAttribute('aria-label','Username for '+student.code);
+  const save = node('button','Save username');
+  save.type = 'submit';
+  save.dataset.mode = 'rename';
+  form.append(input, save);
+  if(student.username){
+    const reset = node('button','Reset password');
+    reset.type = 'submit';
+    reset.dataset.mode = 'reset';
+    form.append(reset);
+  }
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const mode = event.submitter?.dataset.mode || 'rename';
+    const username = input.value.trim();
+    if(mode==='rename' && !username){ status('Enter a username for '+student.code+'.'); input.focus(); return; }
+    updateAccount(student.code, mode==='rename' ? {username} : {reset:true}, event.submitter || save);
+  });
+  return form;
+}
 function renderRoster(data){
   el('roster-label').textContent = data.class.label;
   const synced = data.students.filter(student=>student.savedAt).length;
@@ -65,7 +98,7 @@ function renderRoster(data){
   table.replaceChildren();
   if(table.hidden) return;
   table.append(node('caption','Completed activities by section','table-note'));
-  const titles = ['Student','Last saved','Current activity', ...sections];
+  const titles = ['Student','Username','Account','Last saved','Current activity', ...sections];
   const header = node('tr');
   header.append(...titles.map(title=>{
     const cell = node('th',title);
@@ -79,6 +112,12 @@ function renderRoster(data){
     const code=node('th',student.code);
     code.scope='row';
     row.append(code);
+    row.append(node('td',student.username||'—'));
+    const account=row.insertCell();
+    account.append(node('span',
+      !student.username ? 'No account yet' : (student.mustChange ? 'Temporary password in use' : 'Password set by student'),
+      'formula-count'));
+    account.append(accountForm(student));
     row.append(node('td',student.savedAt?new Date(student.savedAt*1000).toLocaleString():'Awaiting first save'));
     row.append(node('td',student.savedAt?sections[student.section]+' · '+student.activity:'—'));
     for(const part of student.sections){
@@ -111,6 +150,28 @@ async function submit(event, task){
   catch(error){ status(error.message); }
   finally { button.disabled = false; updating = false; }
 }
+async function updateAccount(code, body, button){
+  const classId = activeClass;
+  button.disabled = true;
+  updating = true;
+  try{
+    const result = await api('classes/'+classId+'/students/'+code+'/account','POST',body);
+    if(classId!==activeClass) return;
+    if(result.password){
+      issuedAccounts.push(result);
+      showAccounts();
+      status('Temporary password issued for '+result.username+'. It is shown once in the list above.');
+    } else {
+      status('Username saved for '+result.username+'.');
+    }
+    await refresh();
+  } catch(error){
+    status(error.message);
+  } finally {
+    button.disabled = false;
+    updating = false;
+  }
+}
 el('teacher-sign-in').addEventListener('submit',event=>submit(event,async form=>{
   await api('session','POST',{role:'teacher',key:form.get('key')});
   el('teacher-sign-in').reset();
@@ -119,22 +180,24 @@ el('teacher-sign-in').addEventListener('submit',event=>submit(event,async form=>
 el('new-class').addEventListener('submit',event=>submit(event,async form=>{
   const created = await api('classes','POST',{label:form.get('label')});
   el('new-class').reset();
-  clearKeys();
+  clearAccounts();
   await loadClasses(created.id);
 }));
 el('new-students').addEventListener('submit',event=>submit(event,async form=>{
   const classId = activeClass;
-  const result = await api('classes/'+classId+'/students','POST',{count:Number(form.get('count'))});
+  const usernames = String(form.get('usernames')||'').split('\n').map(name=>name.trim()).filter(Boolean);
+  const result = await api('classes/'+classId+'/students','POST',{usernames});
   if(classId===activeClass){
-    issuedKeys.push(...result.students);
-    el('student-keys').value = issuedKeys.map(item=>item.code+'  '+item.key).join('\n');
-    el('keys-panel').hidden = false;
+    issuedAccounts.push(...result.students);
+    showAccounts();
+    el('new-students').reset();
     await refresh();
+    status('Created '+result.students.length+' student account'+(result.students.length===1?'':'s')+'. Save the passwords now.');
   }
 }));
 el('class-list').addEventListener('change',async event=>{
   activeClass = Number(event.target.value);
-  clearKeys();
+  clearAccounts();
   el('progress-table').replaceChildren();
   try { await refresh(); } catch(error){ status(error.message); }
 });
@@ -143,11 +206,13 @@ el('sign-out').addEventListener('click',async ()=>{
   try{ await api('sign-out','POST',{}); showSignedOut(); status('Signed out.'); }
   catch(error){status(error.message);}
 });
-el('download-keys').addEventListener('click',()=>{
-  const csv=['student_code,access_key',...issuedKeys.map(item=>item.code+','+item.key)].join('\n');
-  const link=node('a');
-  link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
-  link.download='student-access-keys.csv';
+el('download-accounts').addEventListener('click',()=>{
+  const field = value => /[",\n]/.test(value) ? '"'+value.replace(/"/g,'""')+'"' : value;
+  const csv = ['student_code,username,temporary_password',
+    ...issuedAccounts.map(item=>[item.code,item.username,item.password].map(field).join(','))].join('\r\n');
+  const link = node('a');
+  link.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  link.download = 'student-accounts.csv';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 });

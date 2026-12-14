@@ -7,6 +7,15 @@ let saveRequest = null;
 let remoteConflict = null;
 let connectionMessage = '';
 let connectedLocked = false;
+let passwordRequired = false;
+
+// A student who still uses a temporary password cannot close the dialog.
+function closeDialog(){
+  if(passwordRequired) return;
+  const dialog=$('#dialog');
+  if(dialog.open) dialog.close();
+}
+$('#dialog').addEventListener('cancel',event=>{if(passwordRequired) event.preventDefault()});
 
 async function classroomApi(path, method='GET', data) {
   const options = {method, credentials:'same-origin', cache:'no-store', signal:AbortSignal.timeout(12000)};
@@ -29,7 +38,7 @@ function connectionIndicator() {
   if(!connectedEdition) return '';
   const label = connectedStudent
     ? connectedStudent.classLabel+' · '+connectedStudent.code+' · '+connectionMessage
-    : 'Connect to a class';
+    : 'Sign in to your class';
   return btn(esc(label), 'connection', 'connection-label');
 }
 
@@ -152,26 +161,72 @@ function connectionPanel(){
       esc(connectionMessage)+'</p><div class="toolrow">'+btn('Sync now','sync-now','main')+
       btn('Download progress backup','progress-backup')+
       (!p.events.length ? btn('Import progress backup','progress-import') : '')+
-      btn('Sign out','student-logout')+'</div>');
+      btn('Change password','password-change')+btn('Sign out','student-logout')+'</div>');
     return;
   }
-  modal('Connect to your class','<p>Enter the access key from your teacher to save progress across devices. Your teacher can see completed activities and mastery by section.</p>'+
-    '<form id="student-login" class="join-form"><label for="student-key">Student access key</label>'+
-    '<input class="field" id="student-key" type="password" required maxlength="128" autocomplete="off">'+
-    '<p role="status" id="join-status"></p><button class="main" type="submit">Connect</button></form>'+
-    '<p class="fine"><a href="/teacher">Teacher dashboard</a> · <a href="/mensuration-iii.html">Download offline workbook</a></p>');
+  modal('Sign in to your class','<p>Enter the username and password your teacher gave you to save progress across devices. Your teacher can see completed activities and mastery by section.</p>'+
+    '<form id="student-login" class="join-form"><label for="student-username">Username</label>'+
+    '<input class="field" id="student-username" type="text" required maxlength="40" autocomplete="username" autocapitalize="none" spellcheck="false">'+
+    '<label for="student-password">Password</label>'+
+    '<input class="field" id="student-password" type="password" required maxlength="128" autocomplete="current-password">'+
+    '<p role="status" id="join-status"></p><button class="main" type="submit">Sign in</button></form>'+
+    '<p class="fine"><a href="/login">Student sign-in page</a> · <a href="/teacher">Teacher dashboard</a> · <a href="/mensuration-iii.html">Download offline workbook</a></p>');
+}
+
+function passwordPanel(force){
+  passwordRequired = force;
+  modal(force ? 'Create your own password' : 'Change your password',
+    '<p>'+(force ? 'Your teacher gave you a temporary password. Choose your own password before you continue.' : 'Enter your current password, then choose a new one.')+'</p>'+
+    '<form id="password-form" class="join-form"><label for="current-password">Current password</label>'+
+    '<input class="field" id="current-password" type="password" required maxlength="128" autocomplete="current-password">'+
+    '<label for="new-password">New password</label>'+
+    '<input class="field" id="new-password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">'+
+    '<label for="repeat-password">Repeat new password</label>'+
+    '<input class="field" id="repeat-password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">'+
+    '<p class="fine">Use at least 8 characters, and do not use your name.</p>'+
+    '<p role="status" id="password-status"></p>'+
+    '<div class="toolrow"><button class="main" type="submit">Save password</button>'+
+    btn(force ? 'Sign out instead' : 'Cancel','password-cancel')+'</div></form>');
+  if(force) $('#dialog .dialogtop [data-act="close"]')?.remove();
 }
 
 async function studentLogin(form){
-  const button = form.querySelector('button');
+  const button = form.querySelector('button[type=submit]');
   button.disabled = true;
   try{
-    await classroomApi('session','POST',{role:'student',key:form.querySelector('input').value});
+    const result = await classroomApi('session','POST',{
+      role:'student',
+      username:form.querySelector('#student-username').value,
+      password:form.querySelector('#student-password').value
+    });
+    if(result.mustChange){ passwordPanel(true); return; }
     const account = await classroomApi('progress');
     if(connectedStudent && connectedStudent.id !== account.id && pendingSave) cacheConnected();
     connectStudent(account);
   } catch(error){
     form.querySelector('#join-status').textContent = error.status ? error.message : 'The server is unavailable. Try again when connected.';
+  } finally { button.disabled = false; }
+}
+
+async function changePassword(form){
+  const line = form.querySelector('#password-status');
+  const current = form.querySelector('#current-password').value;
+  const next = form.querySelector('#new-password').value;
+  if(next !== form.querySelector('#repeat-password').value){
+    line.textContent = 'The two new passwords do not match.';
+    return;
+  }
+  const button = form.querySelector('button[type=submit]');
+  button.disabled = true;
+  try{
+    await classroomApi('password','POST',{currentPassword:current,newPassword:next});
+    passwordRequired = false;
+    if(!connectedStudent) connectStudent(await classroomApi('progress'));
+    connectionMessage = 'Password changed';
+    connectionPanel();
+    return;
+  } catch(error){
+    line.textContent = error.status ? error.message : 'The server is unavailable. Try again when connected.';
   } finally { button.disabled = false; }
 }
 
@@ -205,7 +260,11 @@ async function initializeConnected(){
   if(!connectedEdition) return;
   try{
     const session = await classroomApi('session');
-    if(session.role==='student'){ connectStudent(await classroomApi('progress')); return; }
+    if(session.role==='student'){
+      if(session.mustChange){ passwordPanel(true); return; }
+      connectStudent(await classroomApi('progress'));
+      return;
+    }
     if(session.role==='teacher'){ closeDialog(); return; }
   } catch (_) {}
   connectionPanel();
@@ -214,8 +273,16 @@ async function initializeConnected(){
 function connectedAction(action){
   switch(action){
     case 'connection': connectionPanel(); return true;
+    case 'close': return passwordRequired;
     case 'sync-now': flushConnectedSave().then(connectionPanel); return true;
     case 'student-logout': studentLogout(); return true;
+    case 'password-change': passwordPanel(false); return true;
+    case 'password-cancel': {
+      if(!passwordRequired){ connectionPanel(); return true; }
+      passwordRequired = false;
+      studentLogout();
+      return true;
+    }
     case 'sync-remote':
     case 'sync-local': {
       if(!remoteConflict) return true;
@@ -261,6 +328,10 @@ document.addEventListener('submit',event=>{
   if(event.target.id==='student-login'){
     event.preventDefault();
     studentLogin(event.target);
+  }
+  if(event.target.id==='password-form'){
+    event.preventDefault();
+    changePassword(event.target);
   }
 });
 window.addEventListener('online',flushConnectedSave);
