@@ -3,7 +3,7 @@ function exportData(csv=false){if(!(teacher||project))return;let rows=allSnapsho
 function action(a){
  if(connectedAction(a))return;
  let parts=a.split('-'),key=parts[0],n=Number(parts[1]),m=Number(parts[2]);
- if(key==='choice')return choose(n);if(key==='section')return startAt(n);if(key==='openchapter')return chapter(n);if(key==='retry')return startAt(n,m,true);if(key==='jump')return startAt(n,m);
+ if(key==='choice')return choose(n);if(key==='section')return startAt(n);if(key==='openchapter')return chapter(n);if(key==='quiz')return startSectionQuiz(n);if(key==='retry')return startAt(n,m,true);if(key==='jump')return startAt(n,m);
  if(key==='verify'&&parts.length>1)return verifier(n);if(key==='vanswer'&&verifyState){let {j,h}=verifyState;return verifier(n,j,m===0?chains[n][j][3]:'Not yet — try a smaller step',m===0,h)}
  if(key==='vnext'&&verifyState?.ok)return verifier(verifyState.i,verifyState.j+1);if(key==='vback'&&verifyState?.j)return verifier(verifyState.i,verifyState.j-1);if(key==='vhint'&&verifyState)return verifier(verifyState.i,verifyState.j,'',false,Math.min(3,verifyState.h+1));
  if(key==='error')return errorShow(n,m);if(key==='errorcheck')return errorShow(n,m,Number(parts[3])===2?errItems[n][m][4]:'Not yet — try a smaller step');

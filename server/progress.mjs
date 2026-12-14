@@ -92,10 +92,12 @@ export function studentSummary(row){
     section,activity:(progress.pos?.[section]||0)+1,
     sections:lessons.map((steps,index)=>{
       const memories=steps.filter(step=>step.kind==='memory');
+      const quiz=steps.filter(step=>step.quiz);
       const remembered=memories.filter(step=>correct.has(step.key)).length;
       return {
         section:index,completed:steps.filter(step=>correct.has(step.key)).length,total:steps.length,
         remembered,formulas:memories.length,
+        quizCompleted:quiz.filter(step=>correct.has(step.key)).length,quizTotal:quiz.length,
         mastered:memories.length>0 && remembered===memories.length &&
           memories.every(step=>progress.facts?.[step.r]?.why===true),
       };

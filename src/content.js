@@ -209,3 +209,50 @@ const chains=[
   ['cutfixed','The whole holds 27 cups. Remove one cup for the tip. How many remain?',['26','9','28'],'The removed tip and the remaining frustum fit back into the whole.']
  ]
 ];
+
+// Section quizzes reuse the workbook's single-question practice flow.
+// Append new questions so progress saved against earlier lesson IDs stays valid.
+const sectionQuizzes = [
+  [
+    C('circle','The diagram shows a 6 cm diameter. What is the circumference?','6π cm','3π cm','9π cm','Multiply the diameter by π to get the distance around the circle.'),
+    C('quarter','A circle has area 40 cm². What is the area of its quarter-circle sector?','10 cm²','20 cm²','160 cm²','A quarter turn covers one of four equal parts of the circle.'),
+    C('cubeletters','A cube has a base area of 16 cm² and a height of 4 cm. What is its volume?','64 cm³','20 cm³','16 cm³','Stack four 1 cm layers, each with area 16 cm².'),
+    C('cylinder','A cylinder has base area 12 cm² and volume 60 cm³. How high is it?','5 cm','48 cm','72 cm','Divide the volume by the area of one layer to find the height.')
+  ],
+  [
+    C('height','A pyramid has a 15 cm sloping edge and a 12 cm perpendicular from the tip to the base. What is its height?','12 cm','15 cm','3 cm','Height is measured at a right angle to the base plane.','A'),
+    C('two','A line is perpendicular to one line in a plane. What would also prove it perpendicular to the plane?','A right angle to a second line in the plane through the same point','A right angle to a parallel line in the plane','Equal lengths along the two lines','Test two distinct lines in the plane that cross at the foot.','A'),
+    C('oblique','A pyramid’s tip is moved sideways at the same level above its base. What happens to the height?','It stays the same','It always increases','It always decreases','The foot moves sideways. The perpendicular distance to the plane stays the same.','A'),
+    C('otherface','When a different face becomes the base, which height should you use?','The perpendicular distance from the opposite vertex to the new base plane','The height for the old base','The longest edge on the new base','Changing the base changes the plane you measure to.','A')
+  ],
+  [
+    C('height','A pyramid has a base area of 24 cm² and a perpendicular height of 9 cm. What is its volume?','72 cm³','216 cm³','108 cm³','The matching prism holds 216 cm³. The pyramid takes one third.'),
+    C('split','A pyramid holds 40 cm³. What volume does the prism with the same base and height hold?','120 cm³','40 cm³','80 cm³','The matching prism holds three times as much.'),
+    C('pnet','Each of the four side triangles has area 18 cm². The base has area 36 cm². What is the total surface area?','108 cm²','72 cm²','54 cm²','The four triangles cover 72 cm². Add the 36 cm² base.','B'),
+    C('regular','A pyramid’s base area stays fixed and its perpendicular height doubles. How does its volume change?','It doubles','It quadruples','It stays the same','The base stays the same. Twice the height gives twice the share of the matching prism.','A')
+  ],
+  [
+    C('triangle','A right cone has radius 5 cm and vertical height 12 cm. What is its slant height?','13 cm','17 cm','7 cm','The two perpendicular lengths give 25 + 144 = 169. The slant height is the square root of 169.','A'),
+    C('cone','A cone has radius 2 cm and perpendicular height 9 cm. What is its volume?','12π cm³','36π cm³','6π cm³','The base covers 4π cm². The matching cylinder holds 36π cm³, and the cone takes one third.'),
+    C('conenet','A cone has radius 5 cm and slant height 13 cm. What is its curved surface area?','65π cm²','90π cm²','25π cm²','The sector arc is 10π cm long. Half the arc length times the sector radius gives 65π cm².','C'),
+    C('conenet','A closed cone has curved area 42π cm² and base area 9π cm². What is its total surface area?','51π cm²','42π cm²','33π cm²','Add the curved surface and the circular base.','B')
+  ],
+  [
+    C('spherein','A sphere has radius 3 cm. What is its volume?','36π cm³','54π cm³','18π cm³','The matching cylinder is 6 cm tall and holds 54π cm³. The sphere occupies two thirds of that.'),
+    C('sphere','A sphere has diameter 10 cm. What is its surface area?','100π cm²','400π cm²','25π cm²','The radius is 5 cm. Four discs of that radius cover the same area.','B'),
+    C('hemi','A solid hemisphere has radius 4 cm. What is its total surface area?','48π cm²','32π cm²','64π cm²','The curved part covers 32π cm². Add the 16π cm² flat disc.','F'),
+    C('hemi','A sphere holds 288π cm³. How much does one hemisphere hold?','144π cm³','96π cm³','288π cm³','The cut through the centre divides the volume equally.')
+  ],
+  [
+    C('grid','One rectangle is similar to another with twice its length. The larger area is 48 cm². What is the smaller area?','12 cm²','24 cm²','96 cm²','Both dimensions double, so the area grows fourfold. Divide 48 by four.','D'),
+    C('blocks3','A model is enlarged by a length scale of 3. Its old volume is 2 cm³. What is its new volume?','54 cm³','18 cm³','6 cm³','Volume grows by 3 × 3 × 3. Multiply 2 by 27.','D'),
+    C('twoorbs','Two similar solids have an area ratio of 4:9. What is their corresponding length ratio?','2:3','4:9','8:27','Take the square root of each part of the area ratio.','D'),
+    C('twoorbs','Two similar solids have a volume ratio of 8:27. What is their surface area ratio?','4:9','2:3','8:27','The cube roots give a length ratio of 2:3. Square both lengths to get 4:9.','D')
+  ],
+  [
+    C('cut','A full cone holds 150 cm³. Its cut-off tip holds 24 cm³. What is the frustum volume?','126 cm³','174 cm³','24 cm³','Remove the small cone’s volume from the full cone’s volume.','E'),
+    C('cut','A similar tip is half as tall as the full cone. The full cone holds 80 cm³. What is the frustum volume?','70 cm³','40 cm³','10 cm³','The half-size tip holds one eighth of 80 cm³, or 10 cm³. The remaining volume is 70 cm³.','E'),
+    C('cutskin','The full cone’s curved area is 60π cm². The tip’s curved area is 15π cm². What is the remaining curved area?','45π cm²','75π cm²','15π cm²','The curved band is the full curved surface with the tip’s curved surface removed.','E'),
+    C('frnet','A closed frustum has base areas of 16 cm² and 36 cm². Its side faces cover 60 cm². What is its total surface area?','112 cm²','96 cm²','60 cm²','Add the areas of both flat ends and all side faces.','B')
+  ]
+];

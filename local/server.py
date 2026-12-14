@@ -157,12 +157,14 @@ def summary(row):
     for index, steps in enumerate(LESSONS):
         completed = sum(step["key"] in correct for step in steps)
         memories = [step for step in steps if step["kind"] == "memory"]
+        quiz = [step for step in steps if step.get("quiz")]
         memory_count = sum(step["key"] in correct for step in memories)
         reasoning = {step["r"] for step in memories}
         has_reason = bool(reasoning) and all(p.get("facts", {}).get(r, {}).get("why") for r in reasoning)
         section_rows.append({
             "section": index, "completed": completed, "total": len(steps), "remembered": memory_count,
             "formulas": len(memories), "mastered": has_reason and memory_count == len(memories),
+            "quizCompleted": sum(step["key"] in correct for step in quiz), "quizTotal": len(quiz),
         })
     sec = p.get("sec", 1)
     return {"code": row["code"], "savedAt": row["saved_at"], "section": sec,

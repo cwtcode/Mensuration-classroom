@@ -51,10 +51,12 @@ test('student sessions, persistent saves and class ownership',async t=>{
   const {id}= (await call('/api/progress',{token:first})).data;
   const [activity]=lessons[1];
   const baseAttempt={...activity,sec:1,step:0,ok:true,first:true,hint:0,session:1,whyExplained:false,tag:'',week:'2026-W51',day:'2026-12-14'};
+  const firstQuiz=lessons[1].find(step=>step.quiz===1);
+  const quizAttempt={...baseAttempt,...firstQuiz,step:lessons[1].indexOf(firstQuiz)};
   const progress={
     sec:1,pos:{1:1},unlock:{1:1},sessions:1,sessionDays:['2026-12-14'],
     lastRoute:'',lastSection:'',facts:{},finished:{},hints:[],
-    events:[{...baseAttempt,answer:'private first draft'}],
+    events:[{...baseAttempt,answer:'private first draft'},quizAttempt],
     state:{key:'1.1',fail:0,hint:0,value:0,text:'private second draft'},
   };
   const save=(token,studentId,revision,extra={})=>call('/api/progress',{
@@ -70,7 +72,9 @@ test('student sessions, persistent saves and class ownership',async t=>{
   assert.doesNotMatch(JSON.stringify(record),/private|answer/);
   assert.equal((await save(second,id,1,{importBackup:true})).status,400);
   const roster=(await call(classRoute,{token:teacher})).data.students;
-  assert.equal(roster[0].sections[1].completed,1);
+  assert.equal(roster[0].sections[1].completed,2);
+  assert.equal(roster[0].sections[1].quizCompleted,1);
+  assert.equal(roster[0].sections[1].quizTotal,4);
   assert.equal(roster[1].savedAt,null);
   assert.doesNotMatch(JSON.stringify(roster),/secret|events|private/);
   await call('/api/sign-out',{method:'POST',body:{},token:first});

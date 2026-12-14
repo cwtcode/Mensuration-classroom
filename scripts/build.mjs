@@ -7,7 +7,7 @@ const [style, ...sources] = await Promise.all([
   ...modules.map(name => readFile('src/'+name+'.js','utf8')),
 ]);
 const catalog = runInNewContext(sources[0]+'\n'+sources[3]+
-  '\nJSON.stringify({sections,lessons:lessons.map(list=>list.map(({key,r,kind,level})=>({key,r,kind,level})))})');
+  '\nJSON.stringify({sections,lessons:lessons.map(list=>list.map(({key,r,kind,level,quiz})=>({key,r,kind,level,quiz})))})');
 const payload = Buffer.from('document.currentScript.remove();\n'+sources.join('\n')).toString('base64');
 const html = `<!doctype html>
 <html lang="en">

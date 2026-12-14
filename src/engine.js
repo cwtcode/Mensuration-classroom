@@ -30,6 +30,9 @@ for(const r of routes){
  add(r.sec,r,'retell',{level:4});add(r.sec,r,'recall',{level:4});
 }
 checks.forEach(([pic,text,yes,why],i)=>add(7,null,'question',{q:pick(pic,text,[yes?'Correct':'Incorrect',yes?'Incorrect':'Correct'],why),level:4,label:'Checkpoint '+(i+1),source:'Checkpoint · p. 10.68'}));
+sectionQuizzes.forEach((questions,sec)=>{
+ questions.forEach((question,index)=>add(sec,null,'question',{q:question,label:'Section quiz',quiz:index+1}));
+});
 const byId=Object.fromEntries(routes.map(r=>[r.id,r])), inSec=s=>routes.filter(r=>r.sec===s);
 function shuffled(a,key){let h=2166136261;for(const x of key)h=Math.imul(h^x.charCodeAt(0),16777619);let b=[...a];for(let i=b.length-1;i>0;i--){h=(Math.imul(h,1664525)+1013904223)>>>0;let j=h%(i+1);[b[i],b[j]]=[b[j],b[i]]}return b}
 const dbkey='ojm.mensuration.workbook.3';
@@ -56,11 +59,20 @@ function startAt(s,i=null,asRetry=false){if(retrieval){closeDialog();tab='learn'
  const targetStep=lessons[s][n];if(['memory','recall'].includes(targetStep.kind)&&!getFact(targetStep.r).why)n=lessons[s].findIndex(t=>t.r===targetStep.r&&t.kind==='why');
  if(asRetry){retry={sec:s,i:n};}else{retry=null;p.sec=s;p.pos[s]=n}
  tab='learn';closeDialog();setDraft(!asRetry);render()}
-function next(){if(!draft.passed)return;let s=st(),r=route();if(retrieval){
+function startSectionQuiz(sec){
+ const first=lessons[sec]?.find(step=>step.quiz===1);
+ if(!first||retrieval||(!p.finished?.[sec]&&(p.unlock[sec]||0)<first.i)) return;
+ p.unlock[sec]=Math.max(p.unlock[sec]||0,first.i);
+ const correct=new Set(p.events.filter(event=>event.ok&&event.sec===sec).map(event=>event.key));
+ const nextQuestion=lessons[sec].slice(first.i).find(step=>!correct.has(step.key));
+ startAt(sec,nextQuestion?.i??first.i);
+}
+function next(){if(!draft.passed)return;let s=st();if(retrieval){
  if(retrieval.phase==='rebuild'){if(++retrieval.slot>=r.tokens.length){retrieval.phase='write';retrieval.slot=0}}
  else if(retrieval.phase==='write')retrieval.phase='why';else retrieval=null;
  }else if(retry){retry=null;tab='progress'}else if(s.i<lessons[s.sec].length-1){p.pos[s.sec]=s.i+1;p.unlock[s.sec]=Math.max(p.unlock[s.sec]||0,s.i+1)}
- else{if(r)p.lastSection=r.id;db.users[db.active].finished??={};p.finished[s.sec]=true;save();modal('Section complete','<p>You completed '+esc(sections[s.sec])+'.</p>'+btn(s.sec===7?'Open My progress':'Continue to '+esc(sections[s.sec+1]),s.sec===7?'progress':'section-'+(s.sec+1),'main'));return}
+ else{const lastRoute=inSec(s.sec).at(-1);if(lastRoute)p.lastSection=lastRoute.id;
+ p.finished??={};p.finished[s.sec]=true;save();modal(s.quiz?'Section quiz complete':'Section complete','<p>You completed '+esc(sections[s.sec])+'.</p>'+btn(s.sec===7?'Open My progress':'Continue to '+esc(sections[s.sec+1]),s.sec===7?'progress':'section-'+(s.sec+1),'main'));return}
  setDraft(!retrieval&&!retry&&p.state?.key===current().key);render()}
 function previous(){if(retrieval){if(retrieval.phase==='why')retrieval.phase='write';else if(retrieval.phase==='rebuild'&&retrieval.slot)retrieval.slot--;else{modal('A smaller step','<p>Use the picture and the shuffled pieces to rebuild this formula.</p>'+btn('Rebuild with tokens','spiral-rebuild','main'));return}}else if(retry){retry=null;tab='progress'}else if(p.pos[p.sec]>0)p.pos[p.sec]--;else{library();return}setDraft();render()}
 function norm(t){return String(t).normalize('NFKC').toLowerCase().replace(/[’']/g,'').replace(/[-–—]/g,' ').replace(/[^a-z0-9/ ]/g,' ').replace(/\s+/g,' ').trim()}

@@ -37,6 +37,7 @@ function inputs(s,r){
  (worked?'<p>'+esc(tokenMeta(tt)[1])+'.</p>':'')+'<div class="pills">'+optionList().map((t,i)=>choice(t,i,'token','draggable="true" title="'+esc(tokenMeta(t)[1]+' · '+origin(r,t))+'"')).join('')+'</div><div id="units" class="fine" aria-live="polite">'+esc(unitLine(r,s.slot,answer))+'</div>'+tokenSource(r,answer)+meanings(r)}
 function stepInfo(s,r){
  if(retrieval)return ['Return to your saved step after recall',retrieval.phase==='why'?2:1,2];
+ if(s.quiz)return ['Question '+s.quiz+' of '+sectionQuizzes[s.sec].length,s.quiz,sectionQuizzes[s.sec].length];
  if(s.sec===3){
  let n=r===tri?(s.kind==='question'&&s.seq<=3?1:2):r===cv?2:r===curved?(s.kind==='question'?(s.seq<=3?3:s.seq===4?4:5):['card','why'].includes(s.kind)?6:7):r===ct?(s.kind==='recall'||s.kind==='retell'||s.label?9:8):9;
  return ['Section 10.3, step '+n+' of 9',n,9]}
@@ -60,7 +61,7 @@ function renderLearn(){let s=st(),r=route(),pic=stepVisual(),[strip,idx,total]=s
  (s.kind==='spiral'&&draft.fail&&!draft.passed?btn('Rebuild with shuffled tokens','spiral-rebuild'):'')+
  (draft.passed?confirmation(s,r)+exampleDisplay(s):'')+
  (draft.passed&&draft.reward&&!project?'<div role="status" class="earned-reward">'+rewardTile(stageAwards.find(a=>a.id===draft.reward),true)+'</div>':'')+
- '<div class="actions">'+(draft.passed?btn((retry?'Return to progress':retrieval&&s.kind==='spiralwhy'?'Resume lesson':'Next')+' '+ic('next'),'next','main'):btn('Check '+ic('check'),'check','main')+btn(ic('bulb')+' Show me one small hint','hint','hint',draft.hint>=3?'disabled':''))+'</div></div></section>'+
+ '<div class="actions">'+(draft.passed?btn((retry?'Return to progress':retrieval&&s.kind==='spiralwhy'?'Resume lesson':s.quiz&&s.quiz===sectionQuizzes[s.sec].length?'Finish quiz':'Next')+' '+ic('next'),'next','main'):btn('Check '+ic('check'),'check','main')+btn(ic('bulb')+' Show me one small hint','hint','hint',draft.hint>=3?'disabled':''))+'</div></div></section>'+
  '<div class="below">'+btn(ic('back')+' I’m lost, go back one step','back')+btn(ic('tools')+' Picture checks','verify')+'</div>'}
 function header(){let classAvail=db.settings.classOn&&!project;return '<header class="top"><div class="bar"><div class="brand"><svg class="logo" viewBox="0 0 44 44" aria-hidden="true"><path fill="#b6d1aa" d="M2 32 16 7l7 12-8 13Z"/><path fill="#e5ac72" d="m17 33 12-21 13 21Z"/><path d="m29 12 1 21" fill="none" stroke="#8c6b43"/><path fill="none" stroke="#f4efce" stroke-width="1.4" d="M3 36h38"/></svg>Mensuration <span style="font-style:italic">(III)</span></div><nav aria-label="Workspace">'+btn(ic('path')+' <span class="navtxt">Learning path</span>','learn',tab==='learn'?'active':'','aria-label="Learning path"')+btn(ic('chart')+' <span class="navtxt">My progress</span>','progress',tab==='progress'?'active':'','aria-label="My progress"')+(classAvail?btn(ic('class')+' <span class="navtxt">Class</span>','class',tab==='class'?'active':'','aria-label="Class"'):'')+btn(ic('menu'),'menu','menu','aria-label="Open workbook menu"')+'</nav></div></header>'}
 function render(){document.body.classList.toggle('projection',project);if(tab==='class'&&!db.settings.classOn)tab='learn';
@@ -76,8 +77,17 @@ const chapterNotes=[
  ['Similar figures','Trace one direction for lengths, two for tiled surfaces and three for stacked solids. Compare corresponding measures in the same order.'],
  ['Frustums','A cut parallel to the base removes a similar tip. Compare the two pointed solids. Count both end faces when covering the closed remainder.']
  ];
+function sectionQuizLink(sec){
+ const first=lessons[sec].find(step=>step.quiz===1);
+ if(!first) return '';
+ const unlocked=p.finished?.[sec]||(p.unlock[sec]||0)>=first.i;
+ const count=completed(p,sec).filter(event=>lessons[sec][event.step]?.quiz).length;
+ const total=sectionQuizzes[sec].length;
+ return btn('Section quiz <small>'+(unlocked?count+' / '+total+' complete':'After section practice')+
+   '</small>','quiz-'+sec,'',unlocked?'':'disabled');
+}
 function chapter(s){let rs=inSec(s);if(s===7){if(!routes.every(r=>getFact(r.id).l4)){startAt(7);return}modal('Chapter summary','<p class="fine">Chapter Summary · pp. 10.66–10.67</p>'+chapterNotes.map(([t,n])=>'<details><summary>'+esc(t)+'</summary><p>'+esc(n)+'</p></details>').join('')+'<h3>Retell a derivation</h3><div class="listing">'+routes.map(r=>btn(esc(r.name)+' '+ic('repeat'),'retry-'+r.sec+'-'+lessons[r.sec].find(x=>x.r===r.id&&x.kind==='retell').i)).join('')+'</div>'+btn('Start the ten Checkpoint questions','section-7','main'));return}
- modal(secLabel(s)+' · '+sections[s],'<p>Choose '+(s===0?'the first recall step':'a part you have reached')+'.</p><div class="listing">'+(rs.length?rs.map(r=>{let i=lessons[s].findIndex(x=>x.r===r.id),open=i<=(p.unlock[s]||0);return btn(esc(r.name)+'<small>'+(open?'Open':'Later in this section')+'</small>','jump-'+s+'-'+i,'',open?'':'disabled')}).join(''):'')+'</div>'+btn((p.pos[s]?'Resume':'Start')+' '+secLabel(s),'section-'+s,'main')+(s===5?'<details><summary>✂ The mathematics of A4 paper</summary><p>Fold A4 in half to make two similar A5 sheets. One A5 has half the area. What is the ratio of their longer sides?</p>'+btn('Check the paper fold','paper')+'</details>':''))}
+ modal(secLabel(s)+' · '+sections[s],'<p>Choose '+(s===0?'the first recall step':'a part you have reached')+'.</p><div class="listing">'+(rs.length?rs.map(r=>{let i=lessons[s].findIndex(x=>x.r===r.id),open=i<=(p.unlock[s]||0);return btn(esc(r.name)+'<small>'+(open?'Open':'Later in this section')+'</small>','jump-'+s+'-'+i,'',open?'':'disabled')}).join(''):'')+sectionQuizLink(s)+'</div>'+btn((p.pos[s]?'Resume':'Start')+' '+secLabel(s),'section-'+s,'main')+(s===5?'<details><summary>✂ The mathematics of A4 paper</summary><p>Fold A4 in half to make two similar A5 sheets. One A5 has half the area. What is the ratio of their longer sides?</p>'+btn('Check the paper fold','paper')+'</details>':''))}
 function menu(){modal('Workbook settings','<div class="listing">'+btn('Chapter map '+ic('book'),'library')+btn('Glossary','glossary')+(connectedStudent?connectionIndicator():btn('Student code <small>'+db.active+'</small>','codes'))+btn('Download progress backup','progress-backup')+btn('Number display <small>'+(db.settings.mode==='pi'?'In terms of π':'3 significant figures')+'</small>','mode')+btn('Class participation <small>'+(p.optout?'Opted out':'Available')+'</small>','privacy')+(project?btn('Export class snapshot','exportjson')+btn('Leave projection mode','project'):btn('Teacher area','teacher'))+'</div>')}
 function gloss(){modal('Textbook glossary','<div class="gloss">'+glossary.map(([a,b])=>'<div><span>'+a+'</span><span lang="zh-Hant">'+b+'</span></div>').join('')+'</div>')}
 function choose(i){let s=st();if(draft.passed)return;answer=optionList()[i];if(answer===undefined)return;draft.notice='';sync();render();let b=document.querySelector('[data-act="choice-'+i+'"]');b?.focus({preventScroll:true})}

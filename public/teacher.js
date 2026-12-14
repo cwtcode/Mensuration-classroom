@@ -84,6 +84,7 @@ function renderRoster(data){
     for(const part of student.sections){
       const cell=node('td',part.completed+' / '+part.total);
       if(part.formulas) cell.append(node('span',part.remembered+' / '+part.formulas+' formulas','formula-count'));
+      if(part.quizTotal) cell.append(node('span',part.quizCompleted+' / '+part.quizTotal+' quiz questions','formula-count'));
       if(part.mastered) cell.append(node('span','Mastered','mastery'));
       row.append(cell);
     }
