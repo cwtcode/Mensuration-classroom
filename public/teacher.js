@@ -82,7 +82,10 @@ function renderRoster(data){
     row.append(node('td',student.savedAt?new Date(student.savedAt*1000).toLocaleString():'Awaiting first save'));
     row.append(node('td',student.savedAt?sections[student.section]+' · '+student.activity:'—'));
     for(const part of student.sections){
-      const cell=node('td',part.completed+' / '+part.total);
+      const tutorialCount=part.completed-(part.quizCompleted||0);
+      const tutorialTotal=part.total-(part.quizTotal||0);
+      const suffix=part.quizTotal?' tutorial activities':' activities';
+      const cell=node('td',tutorialCount+' / '+tutorialTotal+suffix);
       if(part.formulas) cell.append(node('span',part.remembered+' / '+part.formulas+' formulas','formula-count'));
       if(part.quizTotal) cell.append(node('span',part.quizCompleted+' / '+part.quizTotal+' quiz questions','formula-count'));
       if(part.mastered) cell.append(node('span','Mastered','mastery'));

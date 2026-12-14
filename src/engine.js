@@ -33,6 +33,8 @@ checks.forEach(([pic,text,yes,why],i)=>add(7,null,'question',{q:pick(pic,text,[y
 sectionQuizzes.forEach((questions,sec)=>{
  questions.forEach((question,index)=>add(sec,null,'question',{q:question,label:'Section quiz',quiz:index+1}));
 });
+const quizStarts=lessons.map(steps=>steps.find(step=>step.quiz===1)?.i??steps.length);
+const tutorialLast=sec=>quizStarts[sec]-1;
 const byId=Object.fromEntries(routes.map(r=>[r.id,r])), inSec=s=>routes.filter(r=>r.sec===s);
 function shuffled(a,key){let h=2166136261;for(const x of key)h=Math.imul(h^x.charCodeAt(0),16777619);let b=[...a];for(let i=b.length-1;i>0;i--){h=(Math.imul(h,1664525)+1013904223)>>>0;let j=h%(i+1);[b[i],b[j]]=[b[j],b[i]]}return b}
 const dbkey='ojm.mensuration.workbook.3';
@@ -43,38 +45,125 @@ function profile(){return {sec:1,pos:{},unlock:{},events:[],hints:[],facts:{},se
 const freshDB=()=>({v:3,active:'S01',users:{S01:profile()},snap:[],settings:{classOn:false,paused:false,pin:'',errors:false,demo:false,mode:'pi'}});
 let db,storeOk=true;try{db=JSON.parse(localStorage.getItem(dbkey))}catch(e){storeOk=false}
 if(!db||db.v!==3||!db.users?.[db.active])db=freshDB();
-let p=db.users[db.active],tab='learn',teacher=false,project=false,overlay=null,retry=null,retrieval=null,answer='',uiValue=0,draft={},reviewInfo='',pending='',guide='',whyCards=null;
+let p=db.users[db.active],tab='home',activeQuiz=null,teacher=false,project=false,overlay=null,retry=null,retrieval=null,answer='',uiValue=0,draft={},reviewInfo='',pending='',guide='',whyCards=null;
 const save=()=>{if(connectedStudent){scheduleConnectedSave();return}try{localStorage.setItem(dbkey,JSON.stringify(db));storeOk=true}catch(e){storeOk=false}};
 function getFact(id){return p.facts[id]||(p.facts[id]={why:false,l4:false,retell:false,recall:false})}
 function flags(s){let fs=inSec(s).map(r=>getFact(r.id));return {why:fs.length>0&&fs.every(f=>f.why),l4:fs.length>0&&fs.every(f=>f.l4),complete:fs.length>0&&fs.every(f=>f.retell&&f.recall)}}
 function startSession(){p.sessions++;p.sessionDays.push(today());let target=p.lastSection||p.lastRoute;if(target&&getFact(target).l4)retrieval={r:target,phase:'write',slot:0};else retrieval=null;save()}
-function current(){if(retrieval){let {r,phase,slot}=retrieval;return {r,sec:byId[r].sec,kind:phase==='write'?'spiral':phase==='why'?'spiralwhy':'rebuild',slot,level:phase==='rebuild'?3:4,key:'session.'+p.sessions+'.'+r+'.'+phase+'.'+slot}}
- if(retry)return lessons[retry.sec][retry.i];return lessons[p.sec][p.pos[p.sec]||0]}
-function st(){return current()}function route(){return byId[st().r]}
-function setDraft(restore=false){let s=st(),old=restore&&p.state?.key===s.key?p.state:null;draft=old||{key:s.key,fail:0,hint:0,passed:false,text:'',value:s.q?.pic==='many'?0:s.q?.pic==='cut'?125:s.q?.pic==='grid'||s.q?.pic==='blocks'?2:0};answer=draft.text||'';uiValue=draft.value??0;whyCards=draft.whyCards??null;guide='';if(!retry&&!retrieval)p.state=draft;save()}
-function sync(){draft.text=answer;draft.value=uiValue;draft.whyCards=whyCards;if(!retry&&!retrieval)p.state=draft;save()}
-function startAt(s,i=null,asRetry=false){if(retrieval){closeDialog();tab='learn';render();return}
- if(s===7&&!routes.every(r=>getFact(r.id).l4)){modal('Chapter review','<p>Write each section’s formulas at L4 to unlock the chapter summary and Checkpoint.</p>');return}
- let n=Math.min(i??(p.pos[s]||0),p.unlock[s]||0,lessons[s].length-1);
- const targetStep=lessons[s][n];if(['memory','recall'].includes(targetStep.kind)&&!getFact(targetStep.r).why)n=lessons[s].findIndex(t=>t.r===targetStep.r&&t.kind==='why');
- if(asRetry){retry={sec:s,i:n};}else{retry=null;p.sec=s;p.pos[s]=n}
- tab='learn';closeDialog();setDraft(!asRetry);render()}
-function startSectionQuiz(sec){
- const first=lessons[sec]?.find(step=>step.quiz===1);
- if(!first||retrieval||(!p.finished?.[sec]&&(p.unlock[sec]||0)<first.i)) return;
- p.unlock[sec]=Math.max(p.unlock[sec]||0,first.i);
- const correct=new Set(p.events.filter(event=>event.ok&&event.sec===sec).map(event=>event.key));
- const nextQuestion=lessons[sec].slice(first.i).find(step=>!correct.has(step.key));
- startAt(sec,nextQuestion?.i??first.i);
+function isRecalling(){return Boolean(retrieval&&!activeQuiz)}
+function current(){
+ if(activeQuiz)return lessons[activeQuiz.sec][activeQuiz.i];
+ if(retrieval){
+  const {r,phase,slot}=retrieval;
+  return {r,sec:byId[r].sec,kind:phase==='write'?'spiral':phase==='why'?'spiralwhy':'rebuild',slot,level:phase==='rebuild'?3:4,key:'session.'+p.sessions+'.'+r+'.'+phase+'.'+slot};
+ }
+ if(retry)return lessons[retry.sec][retry.i];
+ return lessons[p.sec][Math.min(p.pos[p.sec]||0,tutorialLast(p.sec))];
 }
-function next(){if(!draft.passed)return;let s=st();if(retrieval){
- if(retrieval.phase==='rebuild'){if(++retrieval.slot>=r.tokens.length){retrieval.phase='write';retrieval.slot=0}}
- else if(retrieval.phase==='write')retrieval.phase='why';else retrieval=null;
- }else if(retry){retry=null;tab='progress'}else if(s.i<lessons[s.sec].length-1){p.pos[s.sec]=s.i+1;p.unlock[s.sec]=Math.max(p.unlock[s.sec]||0,s.i+1)}
- else{const lastRoute=inSec(s.sec).at(-1);if(lastRoute)p.lastSection=lastRoute.id;
- p.finished??={};p.finished[s.sec]=true;save();modal(s.quiz?'Section quiz complete':'Section complete','<p>You completed '+esc(sections[s.sec])+'.</p>'+btn(s.sec===7?'Open My progress':'Continue to '+esc(sections[s.sec+1]),s.sec===7?'progress':'section-'+(s.sec+1),'main'));return}
- setDraft(!retrieval&&!retry&&p.state?.key===current().key);render()}
-function previous(){if(retrieval){if(retrieval.phase==='why')retrieval.phase='write';else if(retrieval.phase==='rebuild'&&retrieval.slot)retrieval.slot--;else{modal('A smaller step','<p>Use the picture and the shuffled pieces to rebuild this formula.</p>'+btn('Rebuild with tokens','spiral-rebuild','main'));return}}else if(retry){retry=null;tab='progress'}else if(p.pos[p.sec]>0)p.pos[p.sec]--;else{library();return}setDraft();render()}
+function st(){return current()}
+function route(){return byId[st().r]}
+function setDraft(restore=false){
+ const s=st(),old=restore&&p.state?.key===s.key?p.state:null;
+ draft=old||{key:s.key,fail:0,hint:0,passed:false,text:'',value:s.q?.pic==='many'?0:s.q?.pic==='cut'?125:s.q?.pic==='grid'||s.q?.pic==='blocks'?2:0};
+ answer=draft.text||'';uiValue=draft.value??0;whyCards=draft.whyCards??null;guide='';
+ if(!retry&&!retrieval&&!activeQuiz)p.state=draft;
+ save();
+}
+function sync(){
+ draft.text=answer;draft.value=uiValue;draft.whyCards=whyCards;
+ if(!retry&&!retrieval&&!activeQuiz)p.state=draft;
+ save();
+}
+function openActivity(restore=false){
+ tab='learn';
+ closeDialog();
+ setDraft(restore);
+ render();
+}
+function startAt(s,i=null,asRetry=false){
+ if(i!==null&&lessons[s][i]?.quiz)return startSectionQuiz(s,i,asRetry);
+ activeQuiz=null;
+ if(retrieval){openActivity();return}
+ if(s===7&&!routes.every(r=>getFact(r.id).l4)){
+  modal('Chapter review','<p>Write each section’s formulas at L4 to unlock the chapter summary and Checkpoint.</p>');
+  return;
+ }
+ let n=Math.min(i??(p.pos[s]||0),p.unlock[s]||0,tutorialLast(s));
+ const targetStep=lessons[s][n];
+ if(['memory','recall'].includes(targetStep.kind)&&!getFact(targetStep.r).why){
+  n=lessons[s].findIndex(t=>t.r===targetStep.r&&t.kind==='why');
+ }
+ if(asRetry)retry={sec:s,i:n};
+ else{retry=null;p.sec=s;p.pos[s]=n}
+ openActivity(!asRetry);
+}
+function startSectionQuiz(sec,target=null,asRetry=false){
+ const questions=lessons[sec]?.slice(quizStarts[sec]);
+ if(!questions?.length)return;
+ const correct=new Set(p.events.filter(event=>event.ok&&event.sec===sec).map(event=>event.key));
+ const nextQuestion=questions.find(step=>!correct.has(step.key));
+ const i=target??nextQuestion?.i??questions[0].i;
+ retry=asRetry?{sec,i}:null;
+ activeQuiz={sec,i};
+ openActivity();
+}
+function endActivity(destination){
+ activeQuiz=null;
+ retry=null;
+ tab=destination;
+ render();
+}
+function next(){
+ if(!draft.passed)return;
+ const s=st();
+ if(activeQuiz){
+  if(retry){endActivity('progress');return}
+  if(s.i<lessons[s.sec].length-1){activeQuiz.i++;setDraft();render();return}
+  endActivity('home');
+  modal('Section quiz complete','<p>You finished the quiz for '+esc(sections[s.sec])+'.</p>'+
+    btn('Open tutorial','section-'+s.sec,'main')+' '+btn('Back to dashboard','home'));
+  return;
+ }
+ if(retrieval){
+  if(retrieval.phase==='rebuild'){
+   if(++retrieval.slot>=route().tokens.length){retrieval.phase='write';retrieval.slot=0}
+  }else if(retrieval.phase==='write')retrieval.phase='why';
+  else retrieval=null;
+ }else if(retry){endActivity('progress');return}
+ else if(s.i<tutorialLast(s.sec)){
+  p.pos[s.sec]=s.i+1;
+  p.unlock[s.sec]=Math.max(p.unlock[s.sec]||0,s.i+1);
+ }else{
+  const lastRoute=inSec(s.sec).at(-1);
+  if(lastRoute)p.lastSection=lastRoute.id;
+  p.finished??={};
+  p.finished[s.sec]=true;
+  save();
+  endActivity('home');
+  modal(s.sec===7?'Chapter review complete':'Tutorial complete','<p>You completed '+esc(sections[s.sec])+'.</p>'+
+    (s.sec===7?'':btn('Open quiz','quiz-'+s.sec,'main')+' ')+btn('Back to dashboard','home'));
+  return;
+ }
+ setDraft(true);
+ render();
+}
+function previous(){
+ if(retry&&!isRecalling()){endActivity('progress');return}
+ if(activeQuiz){
+  if(activeQuiz.i===quizStarts[activeQuiz.sec]){endActivity('home');return}
+  activeQuiz.i--;
+ }else if(retrieval){
+  if(retrieval.phase==='why')retrieval.phase='write';
+  else if(retrieval.phase==='rebuild'&&retrieval.slot)retrieval.slot--;
+  else{
+   modal('A smaller step','<p>Use the picture and the shuffled pieces to rebuild this formula.</p>'+btn('Rebuild with tokens','spiral-rebuild','main'));
+   return;
+  }
+ }else if(current().i>0)p.pos[p.sec]=current().i-1;
+ else{library();return}
+ setDraft();
+ render();
+}
 function norm(t){return String(t).normalize('NFKC').toLowerCase().replace(/[’']/g,'').replace(/[-–—]/g,' ').replace(/[^a-z0-9/ ]/g,' ').replace(/\s+/g,' ').trim()}
 function reasonGood(r,a){let n=' '+norm(a)+' ';return !/\b(not|never|isnt|isn t|dont|doesnt)\s+(equal|similar|perpendicular|two thirds)/.test(n)&&r.concepts.every(group=>group.some(w=>n.includes(' '+norm(w))));}
 const aliases={height:['height','h','correspondingheight'],V:['v','volume','pyramidvolume','conevolume','spherevolume','frustumvolume'],'l²':['l^2','slantheight^2'], 'curved area':['curvedarea','csa','a','curvedsurfacearea','lateralarea'],'total area':['totalarea','tsa','a','totalsurfacearea','surfacearea'],'surface area':['surfacearea','sa','a','s'],'A₁/A₂':['a1/a2','arearatio'],'V₁/V₂':['v1/v2','volumeratio']};
@@ -100,7 +189,7 @@ const guides={A:['Look for a square corner.','Follow the line from the tip towar
 function errorTag(s,a){let n=String(a).toLowerCase(),r=route();if(p.overrides[s.key])return p.overrides[s.key];if((r?.id==='curved'||r?.id==='fc')&&/\bh\b|height/.test(n))return 'C';if(r?.id==='hemi')return 'F';if(['ar','vr'].includes(r?.id))return 'D';if(['fv','fc'].includes(r?.id))return 'E';if(/slant|slope/.test(n)&&['height','tri','pyr','cv'].includes(r?.id))return 'A';if(/cm[²³]|diameter/.test(n))return 'G';return s.q?.tag||r?.tag||'G'}
 function taggedHint(s,h){let g=guides[draft.tag||errorTag(s,'')];if(h===1){if(s.kind==='card'||whyCards!==null)return 'Which picture comes next in the story?';if(s.kind==='build'||s.kind==='rebuild')return 'Look at this slot. Does it need a measure or an operation?';if(['why','retell','spiralwhy'].includes(s.kind))return 'Describe what changes in the picture.';if(s.q?.opts)return 'Compare the choices with the marked part.';if(s.q)return 'Find the given measure. What single value is missing?';return 'Name the measure on the left. Rebuild the right side from the picture.'}return g[h-1]}
 function mathTextAnswers(s,a){let x=a.trim();if(!x)return false;if(s.q.opts)return x===s.q.ans;let v=Number(x.replace(/,/g,''));return Number.isFinite(v)&&Math.abs(v-Number(s.q.ans))<1e-7}
-function tally(s,ok){p.events.push({sec:s.sec,step:s.i??null,key:s.key,r:s.r,kind:s.kind,level:s.level||0,ok,first:ok&&draft.fail===0&&draft.hint===0,hint:draft.hint,session:p.sessions,whyExplained:s.r?getFact(s.r).why:false,tag:ok?'':draft.tag,week:weekOf(),day:today()})}
+function tally(s,ok){if(s.quiz)draft.reward=newQuizReward(s)||draft.reward;p.events.push({sec:s.sec,step:s.i??null,key:s.key,r:s.r,kind:s.kind,level:s.level||0,ok,first:ok&&draft.fail===0&&draft.hint===0,hint:draft.hint,session:p.sessions,whyExplained:s.r?getFact(s.r).why:false,tag:ok?'':draft.tag,week:weekOf(),day:today()})}
 function hint(){if(draft.hint<3){draft.hint++;let s=st();p.hints.push({key:s.key,sec:s.sec,week:weekOf(),session:p.sessions,level:draft.hint});sync()}render()}
 function check(){if(draft.passed)return;let s=st(),r=route(),a=answer.trim(),ok=false,cardMode=whyCards!==null&&['why','retell','spiralwhy'].includes(s.kind);
  if(!a){draft.notice='Choose or write one answer first.';render();return}
@@ -111,4 +200,4 @@ function check(){if(draft.passed)return;let s=st(),r=route(),a=answer.trim(),ok=
  if(!ok){if(['retell','spiralwhy'].includes(s.kind)&&!cardMode)getFact(r.id).why=false;draft.fail++;draft.tag=errorTag(s,a);draft.notice='Not yet — try a smaller step';tally(s,false);if(draft.fail===2&&!draft.hint){hint();return}sync();render();return}
  if(cardMode&&whyCards<2){whyCards++;answer='';draft.notice='That card fits. Choose the next picture.';sync();render();return}
  draft.passed=true;draft.notice='';if(['why','retell','spiralwhy'].includes(s.kind))getFact(r.id).why=true;if(s.kind==='memory'){getFact(r.id).l4=true;p.lastRoute=r.id}if(s.kind==='retell')getFact(r.id).retell=true;if(s.kind==='recall')getFact(r.id).recall=true;
- draft.reward=newReward(s);tally(s,true);sync();render()}
+ draft.reward=newReward(s)||draft.reward;tally(s,true);sync();render()}

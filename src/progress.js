@@ -47,3 +47,38 @@ function worksheet(sec){if(!teacher)return;let rs=inSec(sec);let html='<h1>'+sec
 function errorPanel(){if(!teacher)return;let available=[1,2,3,4,5,6].filter(s=>flags(s).l4&&flags(s).why);modal('Deliberate error activity',available.length?'<p>Choose one completed section.</p><div class="listing">'+available.map(s=>btn('10.'+s+' · '+sections[s],'error-'+s+'-0')).join('')+'</div>':'<p>This activity opens after a section’s formulas have been written at L4.</p>')}
 const errItems=[null,[['height','Height follows a slant edge.','Find the square corner','Compare two base lengths','Height follows the perpendicular drop.']], [['regular','One third comes from having three sides.','Count the four lateral faces','Count only three faces','This square pyramid still takes one third. Similar slices shrink towards its tip.'],['split','V = B × h','Check the cube’s equal shares','Change the height unit','The pyramid takes one of the three equal shares.']], [['sector','Curved area = πrh','Trace the sector radius','Include another disc','The sector radius follows the slope.']], [['hemi','The total area of a closed hemisphere is 2πr².','Inspect the cut face','Count only the curved skin','The missing disc closes the hemisphere.']], [['blocks3','The cube scale equals the square scale.','Count the stacked layers','Count one face only','Volume includes a third direction.']], [['cut','The frustum is similar to the original cone.','Compare their top faces','Match the colours','Only the removed pointed tip is similar to the full cone.']]];
 function errorShow(sec,i,msg=''){if(!teacher||!flags(sec).l4)return;let x=errItems[sec][i];modal('This is deliberately wrong','<div class="demo">'+artwork(x[0])+'</div><p>'+esc(x[1])+'</p><p>Which picture check finds the error?</p><div class="listing">'+shuffled([2,3],'err'+sec).map(j=>btn(esc(x[j]),'errorcheck-'+sec+'-'+i+'-'+j)).join('')+'</div>'+(msg?'<p class="feedback">'+esc(msg)+'</p>':'')+(msg===x[4]&&errItems[sec][i+1]?btn('Next single error','error-'+sec+'-'+(i+1)):''))}
+
+// The same saved activity IDs drive progress in the dashboard and the teacher roster.
+function dashboardProgress(label,done,total){
+ const value=done+' / '+total;
+ return '<div class="dashboard-progress"><div><span>'+label+'</span><strong>'+value+'</strong></div>'+
+   '<progress aria-label="'+label+'" value="'+done+'" max="'+total+'">'+value+'</progress></div>';
+}
+function studentDashboard(){
+ const correct=new Set(completed().map(event=>event.key));
+ const attempted=attemptedQuizKeys();
+ const cards=sectionQuizzes.map((questions,sec)=>{
+  const steps=lessons[sec];
+  const tutorialTotal=quizStarts[sec];
+  const tutorialDone=steps.slice(0,tutorialTotal).filter(step=>correct.has(step.key)).length;
+  const quizDone=steps.slice(tutorialTotal).filter(step=>correct.has(step.key)).length;
+  const tutorialLabel=tutorialDone===tutorialTotal?'Review tutorial':tutorialDone?'Resume tutorial':'Start tutorial';
+  const quizStarted=steps.slice(tutorialTotal).some(step=>attempted.has(step.key));
+  const quizLabel=quizDone===questions.length?'Retry quiz':quizStarted?'Resume quiz':'Start quiz';
+  return '<article class="dashboard-card" aria-labelledby="dashboard-section-'+sec+'"><span class="kicker">Section 10.'+sec+'</span>'+
+    '<h2 id="dashboard-section-'+sec+'">'+esc(sections[sec])+'</h2>'+
+    dashboardProgress('Tutorial activities',tutorialDone,tutorialTotal)+dashboardProgress('Quiz questions completed',quizDone,questions.length)+
+    '<div class="dashboard-actions">'+btn(tutorialLabel,'section-'+sec,'main','aria-label="'+esc(tutorialLabel+' for '+sections[sec])+'"')+
+    btn(quizLabel,'quiz-'+sec,'','aria-label="'+esc(quizLabel+' for '+sections[sec])+'"')+'</div></article>';
+ }).join('');
+ const attemptCount=attempted.size;
+ const badgeCount=quizAwards.filter(award=>award.threshold<=attemptCount).length;
+ const nextBadge=quizAwards.find(award=>award.threshold>attemptCount);
+ return '<div class="kicker">OJM 3B / Chapter 10</div><h1>Student dashboard</h1>'+
+   '<p class="dashboard-intro">Choose where you’d like to start. Your tutorial and quiz progress is saved separately.</p>'+
+   '<aside class="dashboard-milestones"><div><strong>'+attemptCount+' of '+sectionQuizzes.flat().length+' quiz questions attempted</strong>'+
+   '<p class="fine">'+badgeCount+' quiz '+(badgeCount===1?'badge':'badges')+' earned'+
+   (nextBadge?' · Next badge at '+nextBadge.threshold+' attempts':'')+'</p></div>'+btn('View my collection','collection')+'</aside>'+
+   '<section class="dashboard-grid" aria-label="Chapter sections">'+cards+'</section>'+
+   '<section class="panel dashboard-review"><div><h2>Chapter review</h2><p class="fine">Summary and ten Checkpoint questions</p></div>'+btn('Open chapter review','openchapter-7')+'</section>';
+}

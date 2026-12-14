@@ -2,24 +2,27 @@ async function pinHash(pin){let buffer=await crypto.subtle.digest('SHA-256',new 
 function exportData(csv=false){if(!(teacher||project))return;let rows=allSnapshot();if(csv)download('class-aggregates.csv',[snapshotFields.join(','),...rows.map(o=>snapshotFields.map(k=>o[k]).join(','))].join('\r\n'),'text/csv');else download('class-snapshot.json',JSON.stringify(rows,null,2),'application/json')}
 function action(a){
  if(connectedAction(a))return;
+ if(a.startsWith('reward-download-'))return exportReward(a.slice('reward-download-'.length));
+ if(a.startsWith('reward-share-'))return exportReward(a.slice('reward-share-'.length),true);
  let parts=a.split('-'),key=parts[0],n=Number(parts[1]),m=Number(parts[2]);
  if(key==='choice')return choose(n);if(key==='section')return startAt(n);if(key==='openchapter')return chapter(n);if(key==='quiz')return startSectionQuiz(n);if(key==='retry')return startAt(n,m,true);if(key==='jump')return startAt(n,m);
  if(key==='verify'&&parts.length>1)return verifier(n);if(key==='vanswer'&&verifyState){let {j,h}=verifyState;return verifier(n,j,m===0?chains[n][j][3]:'Not yet — try a smaller step',m===0,h)}
  if(key==='vnext'&&verifyState?.ok)return verifier(verifyState.i,verifyState.j+1);if(key==='vback'&&verifyState?.j)return verifier(verifyState.i,verifyState.j-1);if(key==='vhint'&&verifyState)return verifier(verifyState.i,verifyState.j,'',false,Math.min(3,verifyState.h+1));
  if(key==='error')return errorShow(n,m);if(key==='errorcheck')return errorShow(n,m,Number(parts[3])===2?errItems[n][m][4]:'Not yet — try a smaller step');
- if(['learn','progress','class'].includes(a)){tab=a;closeDialog();render();return}
+ if(['home','progress','class'].includes(a)){closeDialog();endActivity(a);return}
  switch(a){
+ case 'collection':closeDialog();endActivity('progress');$('#my-collection')?.scrollIntoView();return;
  case 'menu':return menu();case 'library':return library();case 'glossary':return gloss();case 'close':return closeDialog();case 'check':return check();case 'hint':return hint();case 'next':return next();case 'back':return previous();case 'replay':return setPicture();case 'verify':return verify();
  case 'usecards':whyCards=0;answer='';draft.notice='';sync();render();return;
  case 'spiral-rebuild':if(!retrieval)return;retrieval.phase='rebuild';retrieval.slot=0;setDraft();closeDialog();render();return;
  case 'privacy':return privacy();case 'opt':p.optout=!p.optout;if(p.optout)db.snap=db.snap.filter(o=>o.code!==db.active);save();closeDialog();render();return;
- case 'codes':return chooseCode();case 'usecode':{let c=$('#studentcode').value;if(!validCode(c))return;if(db.active!==c){db.active=c;p=db.users[c]??=profile();retry=null;teacher=false;project=false;tab='learn';startSession();setDraft(true)}p.assigned=true;save();closeDialog();render();return}
+ case 'codes':return chooseCode();case 'usecode':{let c=$('#studentcode').value;if(!validCode(c))return;if(db.active!==c){db.active=c;p=db.users[c]??=profile();retry=null;activeQuiz=null;teacher=false;project=false;tab='home';startSession();setDraft(true)}p.assigned=true;save();closeDialog();render();return}
  case 'mode':modal('Number display','<p>Choose how to display calculated measures. Formula writing always uses exact symbols.</p><div class="listing">'+btn('In terms of π','setpi',db.settings.mode==='pi'?'chosen':'')+btn('3 significant figures','set3sf',db.settings.mode==='3sf'?'chosen':'')+'</div>');return;
  case 'set3sf':case 'setpi':db.settings.mode=a==='setpi'?'pi':'3sf';save();closeDialog();render();return;
  case 'teacher':return teacherGate();case 'unlock':{let val=$('#pin').value;if(!/^\d{4,10}$/.test(val)){$('#pinmsg').textContent='Enter 4–10 digits.';return}pinHash(val).then(hash=>{if(db.settings.pin&&db.settings.pin!==hash){$('#pinmsg').textContent='Check the PIN and try again.';return}db.settings.pin=hash;teacher=true;save();teacherPanel()}).catch(()=>{$('#pinmsg').textContent='This browser needs a local file or a secure context for teacher access.'});return}
  case 'lock':teacher=false;closeDialog();return;
  case 'classon':case 'pauseclass':if(!teacher)return;{let k=a==='classon'?'classOn':'paused';db.settings[k]=!db.settings[k];save();render();teacherPanel();return}
- case 'project':if(!project&&!teacher)return;project=!project;teacher=false;tab='learn';closeDialog();render();return;
+ case 'project':if(!project&&!teacher)return;project=!project;teacher=false;startAt(p.sec);return;
  case 'override':if(teacher){let code=$('#teachcode').value,u=db.users[code],id=lessons[u.sec][u.pos[u.sec]||0].key;u.overrides[id]=$('#routepick').value;if(u.state?.key===id)u.state.tag=u.overrides[id]||'';save();teacherPanel()}return;
  case 'print':return worksheet(Number($('#printsec').value));case 'exportjson':return exportData();case 'exportcsv':return exportData(true);
  case 'import':if(!teacher&&(!db.settings.classOn||p.optout||db.settings.paused))return;$('#importfile').value='';$('#importfile').click();return;

@@ -29,33 +29,117 @@ const stageAwards = routes.flatMap(r => stageTitles.map((title, index) => {
   const steps = lessons[r.sec].filter(s => s.r === r.id && s.level === level && s.kind === kind);
   return {id:r.id+'-'+level, r, level, title, keys:steps.map(s=>s.key), finish:steps.at(-1).key};
 }));
-function collectedAwards() {
-  const successes = new Set(p.events.filter(e=>e.ok).map(e=>e.key));
-  return stageAwards.filter(a=>a.keys.every(key=>successes.has(key)));
+const quizAwards=Array.from({length:Math.floor(sectionQuizzes.flat().length/5)},(_,index)=>{
+  const threshold=(index+1)*5;
+  return {id:'quiz-'+threshold,threshold,title:threshold+' questions attempted'};
+});
+const awardById=new Map([...stageAwards,...quizAwards].map(award=>[award.id,award]));
+const quizBadgeArt='<rect x="23" y="14" width="34" height="50" rx="5"/><path class="mark" d="m29 27 3 3 6-7m-9 18 3 3 6-7m-9 18 3 3 6-7"/><path d="M42 27h8m-8 14h8m-8 14h8"/>';
+function attemptedQuizKeys(){
+  return new Set(p.events.filter(event=>lessons[event.sec]?.[event.step]?.quiz).map(event=>event.key));
+}
+function newQuizReward(step){
+  const attempted=attemptedQuizKeys();
+  if(attempted.has(step.key))return '';
+  return quizAwards.find(award=>award.threshold===attempted.size+1)?.id||'';
+}
+function collectedAwards(){
+  const successes=new Set(p.events.filter(event=>event.ok).map(event=>event.key));
+  const quizAttempts=attemptedQuizKeys().size;
+  return stageAwards.filter(award=>award.keys.every(key=>successes.has(key)))
+    .concat(quizAwards.filter(award=>award.threshold<=quizAttempts));
 }
 function rewardStamp(a) {
-  const badge = a.level === 4;
+  const badge=a.level===4||a.threshold;
   const frame = badge
     ? '<path fill="#346e59" d="m23 50-6 26 13-7 8 8 5-26Zm15 1 6 26 7-8 13 6-8-25Z"/><path class="seal" d="m40 3 9 4 10 1 6 8 8 6 1 11 3 8-4 9-1 10-8 5-6 7-10 1-8 3-9-4-10-1-6-8-8-6-1-10-3-9 4-8 1-10 8-6 6-8 10-1Z"/><circle cx="40" cy="40" r="26" fill="none" stroke="#aa8440"/>'
     : '<rect class="seal" x="8" y="3" width="64" height="74" rx="8"/><rect x="12" y="7" width="56" height="66" rx="5" stroke="currentColor" stroke-dasharray="2 3" fill="none" opacity=".5"/>';
-  return '<svg aria-hidden="true" viewBox="0 0 80 80" class="reward-stamp level-'+a.level+'">'+frame+'<g transform="translate(8 8) scale(.8)" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">'+rewardArt[a.r.id]+'</g></svg>';
+  return '<svg aria-hidden="true" viewBox="0 0 80 80" class="reward-stamp level-'+(a.threshold?4:a.level)+'">'+frame+'<g transform="translate(8 8) scale(.8)" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">'+(a.threshold?quizBadgeArt:rewardArt[a.r.id])+'</g></svg>';
 }
-function rewardTile(a, compact=false) {
-  const type = a.level === 4 ? 'badge' : 'card';
-  return '<article class="reward-tile" data-award="'+a.id+'">'+rewardStamp(a)+'<div><small>'+(compact?'New ':'')+'L'+a.level+' '+type+'</small><h3>'+esc(a.title)+'</h3><p>'+esc(a.r.name)+'</p>'+(compact?'<p>'+stageSkills[a.level-1]+'</p>':'')+'</div></article>';
+function awardKind(award){
+  if(award.threshold)return 'Quiz badge';
+  return 'L'+award.level+' '+(award.level===4?'badge':'card');
 }
-function rewardShelf() {
-  const earned = collectedAwards();
-  if(!earned.length) return '<section class="panel"><h2>My collection</h2><p>Finish L1 in a Formula Builder to collect your first geometry card. Hints and retries count.</p></section>';
-  return '<section class="panel"><h2>My collection</h2><p class="fine">Each Formula Builder has three geometry cards and a Memory keeper badge. Hints and retries count.</p>'+
-    inSectionsWithAwards(earned)+'</section>';
+function awardTopic(award){return award.threshold?'Chapter 10 practice':award.r.name}
+function canShareAward(){
+  return typeof navigator.share==='function'&&
+    Boolean(navigator.canShare?.({files:[new File([],'reward.png',{type:'image/png'})]}));
 }
-function inSectionsWithAwards(earned) {
-  return sections.map((name,s)=>{
-    const group=earned.filter(a=>a.r.sec===s);
-    if(!group.length)return '';
-    return '<details class="award-section" '+(s===p.sec?'open':'')+'><summary>'+esc(name)+' · '+group.length+' collected</summary><div class="award-grid">'+group.map(a=>rewardTile(a)).join('')+'</div></details>';
-  }).join('');
+function rewardTile(award, compact=false){
+  const fullTitle=award.title+' for '+awardTopic(award);
+  const share=canShareAward()?btn('Share','reward-share-'+award.id,'','aria-label="Share '+esc(fullTitle)+'"'):'';
+  return '<article class="reward-tile" data-award="'+award.id+'">'+rewardStamp(award)+
+    '<div><small>'+(compact?'New ':'')+awardKind(award)+'</small><h3>'+esc(award.title)+'</h3><p>'+esc(awardTopic(award))+'</p>'+
+    (compact&&!award.threshold?'<p>'+stageSkills[award.level-1]+'</p>':'')+
+    '<div class="reward-actions">'+btn('Download PNG','reward-download-'+award.id,'','aria-label="Download PNG for '+esc(fullTitle)+'"')+
+    share+'<output aria-live="polite" hidden></output></div></div></article>';
+}
+function rewardShelf(){
+  const earned=collectedAwards();
+  const badges=earned.filter(award=>award.threshold);
+  return '<section class="panel" id="my-collection"><h2>My collection</h2>'+
+    '<p class="fine">Earn a badge for every five different quiz questions you try. Formula Builders award their own cards and badges.</p>'+
+    (badges.length?'<details class="award-section" open><summary>Quiz badges · '+badges.length+' collected</summary><div class="award-grid">'+badges.map(award=>rewardTile(award)).join('')+'</div></details>':'')+
+    sections.map((name,sec)=>{
+      const group=earned.filter(award=>award.r?.sec===sec);
+      if(!group.length)return '';
+      return '<details class="award-section" '+(sec===p.sec?'open':'')+'><summary>'+esc(name)+' · '+group.length+' collected</summary><div class="award-grid">'+group.map(award=>rewardTile(award)).join('')+'</div></details>';
+    }).join('')+'</section>';
+}
+async function rewardImage(award){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=1080;
+  const brush=canvas.getContext('2d');
+  const illustration=new Image();
+  const fill=['#d8e9d4','#f4e5ce','#d8e6ee','#f1dc9f'][(award.level||4)-1];
+  const stamp=rewardStamp(award).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" ')
+    .replace('><', '><style>svg{color:#255b4c}.seal{fill:'+fill+';stroke:#255b4c;stroke-width:1.4}.mark{stroke:#a6512a}</style><');
+  illustration.src='data:image/svg+xml,'+encodeURIComponent(stamp);
+  await illustration.decode();
+
+  brush.fillStyle='#f8f7f1';
+  brush.fillRect(0,0,1080,1080);
+  brush.fillStyle='#edf5eb';
+  brush.fillRect(64,64,952,952);
+  brush.strokeStyle='#285c4c';
+  brush.lineWidth=3;
+  brush.strokeRect(80,80,920,920);
+  brush.textAlign='center';
+  brush.fillStyle='#285c4c';
+  brush.font='bold 30px system-ui, sans-serif';
+  brush.fillText('MENSURATION (III)',540,180);
+  brush.drawImage(illustration,380,230,320,320);
+  brush.font='bold 26px system-ui, sans-serif';
+  brush.fillText(awardKind(award).toUpperCase(),540,632);
+  brush.fillStyle='#193e39';
+  brush.font='bold 62px Georgia, serif';
+  brush.fillText(award.title,540,722,850);
+  brush.font='38px system-ui, sans-serif';
+  brush.fillText(awardTopic(award),540,807,850);
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>{
+    if(blob)resolve(blob);
+    else reject(new Error('PNG export unavailable'));
+  },'image/png'));
+}
+async function exportReward(id,share=false){
+  const award=collectedAwards().find(earned=>earned.id===id);
+  if(!award)return;
+  const button=document.activeElement;
+  const output=button.closest('[data-award]')?.querySelector('output');
+  const report=message=>{if(output){output.hidden=false;output.textContent=message}};
+  try{
+    const png=await rewardImage(award);
+    const filename='mensuration-'+award.id+'-'+award.title.toLowerCase().replaceAll(' ','-')+'.png';
+    const file=new File([png],filename,{type:'image/png'});
+    if(share&&navigator.canShare?.({files:[file]})){
+      await navigator.share({title:award.title,files:[file]});
+      return;
+    }
+    download(filename,png,'image/png');
+    report('PNG download started.');
+  }catch(error){
+    if(error.name!=='AbortError')report(share?'Sharing is unavailable. Try Download PNG.':'The image could not be exported. Try again.');
+  }
 }
 function newReward(s) {
   if(!['build','memory'].includes(s.kind))return '';

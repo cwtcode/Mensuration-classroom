@@ -21,7 +21,7 @@ A GitHub-ready project with the connected student workbook, teacher dashboard, a
 
 5. Open **`/teacher`** on your Netlify site and enter the teacher key. Create a class, generate student keys, and download the key list. Share the site’s homepage with students and give each student only their own key. They use it on every device.
 
-Each section from pre-learning through Frustums ends with a four-question quiz. Students can retry questions with hints and revisit the quiz from the Chapter map. The teacher dashboard shows quiz completion separately from formula mastery.
+The homepage shows saved tutorial and quiz progress for each section. Students can start either activity from the dashboard. Every five different quiz questions attempted earns a badge. Students can download earned cards and badges as PNG images, or share them through the device share menu where available. The teacher dashboard shows quiz completion separately from tutorials and formula mastery.
 
 For external PostgreSQL, the first API request creates the workbook tables. Classroom data stays in PostgreSQL across rebuilds. Use a separate database for a deploy preview if you want to test it with its own records. Preview accounts and SQLite databases from earlier versions do not travel with this source ZIP. Use the workbook’s progress backup import for existing student progress.
 

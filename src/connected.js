@@ -119,9 +119,9 @@ function replaceConnectedProgress(progress, newSession=false){
   db = freshDB();
   if(validCode(connectedStudent.code)) db.active = connectedStudent.code;
   db.users = {[db.active]:p};
-  retry = retrieval = null;
+  retry = retrieval = activeQuiz = null;
   teacher = project = false;
-  tab = 'learn';
+  tab = 'home';
   if(newSession) startSession();
   setDraft(true);
   closeDialog();
@@ -185,8 +185,8 @@ async function studentLogout(){
   remoteConflict = null;
   connectedLocked = false;
   pendingSave = false;
-  retry = retrieval = null;
-  tab = 'learn';
+  retry = retrieval = activeQuiz = null;
+  tab = 'home';
   db = freshDB();
   p = db.users[db.active];
   try{
