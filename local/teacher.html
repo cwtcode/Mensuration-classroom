@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Teacher dashboard · Mensuration (III)</title>
+<link rel="stylesheet" href="/teacher.css">
+<script src="/teacher.js" defer></script>
+</head>
+<body>
+<header class="top"><div><span>Mensuration <i>(III)</i></span><a href="/">Student workbook</a></div></header>
+<main>
+  <h1>Teacher dashboard</h1>
+  <p id="dashboard-status" role="status">Checking your sign-in…</p>
+  <form id="teacher-sign-in" class="panel stack" hidden>
+    <h2>Sign in</h2>
+    <label>Teacher access key <input type="password" name="key" maxlength="128" autocomplete="off" required></label>
+    <button class="primary">Open dashboard</button>
+  </form>
+  <section id="teacher-content" hidden>
+    <div class="toolbar"><button id="sign-out">Sign out</button></div>
+    <div class="panel">
+      <h2>Classes</h2>
+      <div class="controls">
+        <form id="new-class"><label>Class label <input name="label" placeholder="e.g. Class 3B" required maxlength="60"></label><button class="primary">Create class</button></form>
+        <label id="pick-class" hidden>View class <select id="class-list"></select></label>
+      </div>
+    </div>
+    <section id="roster" class="panel" hidden>
+      <div class="roster-head"><div><h2 id="roster-label"></h2><p id="roster-summary"></p></div><button id="refresh">Refresh progress</button></div>
+      <form id="new-students"><label>Number of student keys <input name="count" type="number" value="1" min="1" max="50" required></label><button>Create student keys</button></form>
+      <section id="keys-panel" hidden>
+        <h3>New student keys</h3><p>Save these keys now. Give each student only their own key.</p>
+        <textarea id="student-keys" readonly rows="4" aria-label="New student keys"></textarea>
+        <button id="download-keys">Download keys as CSV</button>
+      </section>
+      <div class="table-window"><table id="progress-table"></table></div>
+      <p id="roster-empty">Create a student key to add a learner to this class.</p>
+    </section>
+  </section>
+</main>
+</body>
+</html>
