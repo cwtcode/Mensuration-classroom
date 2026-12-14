@@ -10,8 +10,10 @@ function action(a){
  if(key==='verify'&&parts.length>1)return verifier(n);if(key==='vanswer'&&verifyState){let {j,h}=verifyState;return verifier(n,j,m===0?chains[n][j][3]:'Not yet — try a smaller step',m===0,h)}
  if(key==='vnext'&&verifyState?.ok)return verifier(verifyState.i,verifyState.j+1);if(key==='vback'&&verifyState?.j)return verifier(verifyState.i,verifyState.j-1);if(key==='vhint'&&verifyState)return verifier(verifyState.i,verifyState.j,'',false,Math.min(3,verifyState.h+1));
  if(key==='error')return errorShow(n,m);if(key==='errorcheck')return errorShow(n,m,Number(parts[3])===2?errItems[n][m][4]:'Not yet — try a smaller step');
- if(['home','progress','class'].includes(a)){closeDialog();endActivity(a);return}
  switch(a){
+ case 'home':closeDialog();endActivity('home');$('#dashboard-title')?.focus();return;
+ case 'tutorials':case 'quizzes':closeDialog();endActivity(a);$('#practice-title').focus();return;
+ case 'progress':case 'class':closeDialog();endActivity(a);return;
  case 'sandbox':closeDialog();endActivity('sandbox');$('#sandbox-title').focus();return;
  case 'collection':closeDialog();endActivity('progress');$('#my-collection')?.scrollIntoView();return;
  case 'menu':return menu();case 'library':return library();case 'glossary':return gloss();case 'close':return closeDialog();case 'check':return check();case 'hint':return hint();case 'next':return next();case 'back':return previous();case 'replay':return setPicture();case 'verify':return verify();

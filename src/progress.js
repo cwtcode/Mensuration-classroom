@@ -48,51 +48,57 @@ function errorPanel(){if(!teacher)return;let available=[1,2,3,4,5,6].filter(s=>f
 const errItems=[null,[['height','Height follows a slant edge.','Find the square corner','Compare two base lengths','Height follows the perpendicular drop.']], [['regular','One third comes from having three sides.','Count the four lateral faces','Count only three faces','This square pyramid still takes one third. Similar slices shrink towards its tip.'],['split','V = B × h','Check the cube’s equal shares','Change the height unit','The pyramid takes one of the three equal shares.']], [['sector','Curved area = πrh','Trace the sector radius','Include another disc','The sector radius follows the slope.']], [['hemi','The total area of a closed hemisphere is 2πr².','Inspect the cut face','Count only the curved skin','The missing disc closes the hemisphere.']], [['blocks3','The cube scale equals the square scale.','Count the stacked layers','Count one face only','Volume includes a third direction.']], [['cut','The frustum is similar to the original cone.','Compare their top faces','Match the colours','Only the removed pointed tip is similar to the full cone.']]];
 function errorShow(sec,i,msg=''){if(!teacher||!flags(sec).l4)return;let x=errItems[sec][i];modal('This is deliberately wrong','<div class="demo">'+artwork(x[0])+'</div><p>'+esc(x[1])+'</p><p>Which picture check finds the error?</p><div class="listing">'+shuffled([2,3],'err'+sec).map(j=>btn(esc(x[j]),'errorcheck-'+sec+'-'+i+'-'+j)).join('')+'</div>'+(msg?'<p class="feedback">'+esc(msg)+'</p>':'')+(msg===x[4]&&errItems[sec][i+1]?btn('Next single error','error-'+sec+'-'+(i+1)):''))}
 
-// The same saved activity IDs drive progress in the dashboard and the teacher roster.
-function dashboardProgress(label,done,total){
- const value=done+' / '+total;
- return '<div class="dashboard-progress"><div><span>'+label+'</span><strong>'+value+'</strong></div>'+
-   '<progress aria-label="'+label+'" value="'+done+'" max="'+total+'">'+value+'</progress></div>';
+function practiceTopics(quizzes){
+ return sections.slice(0,-1).map((name,sec)=>({
+  name,sec,steps:quizzes?lessons[sec].slice(quizStarts[sec]):tutorialSteps(sec)
+ })).filter(topic=>topic.steps.length);
+}
+function dashboardProgress(label,steps,correct){
+ const done=steps.filter(step=>correct.has(step.key)).length;
+ const count=done+' of '+steps.length+' completed';
+ return '<div class="dashboard-progress"><div><span>'+label+'</span><strong>'+count+'</strong></div>'+
+   '<progress aria-label="'+label+'" value="'+done+'" max="'+steps.length+'">'+count+'</progress></div>';
 }
 function studentDashboard(){
  const correct=new Set(completed().map(event=>event.key));
- const attempted=attemptedQuizKeys();
- const pace=tutorialPace();
- const cards=sectionQuizzes.map((questions,sec)=>{
-  const steps=lessons[sec];
-  const plan=tutorialSteps(sec);
-  const tutorialTotal=plan.length;
-  const tutorialDone=plan.filter(step=>correct.has(step.key)).length;
-  const quizSteps=steps.slice(quizStarts[sec]);
-  const quizDone=quizSteps.filter(step=>correct.has(step.key)).length;
-  const tutorialLabel=tutorialDone===tutorialTotal?'Review tutorial':tutorialDone?'Resume tutorial':'Start tutorial';
-  const quizStarted=quizSteps.some(step=>attempted.has(step.key));
-  const quizLabel=quizDone===questions.length?'Retry quiz':quizStarted?'Resume quiz':'Start quiz';
-  return '<article class="dashboard-card" aria-labelledby="dashboard-section-'+sec+'"><span class="kicker">Section 10.'+sec+'</span>'+
-    '<h2 id="dashboard-section-'+sec+'">'+esc(sections[sec])+'</h2>'+
-    dashboardProgress('Tutorial activities',tutorialDone,tutorialTotal)+dashboardProgress('Quiz questions completed',quizDone,questions.length)+
-    '<div class="dashboard-actions">'+btn(tutorialLabel,'section-'+sec,'main','aria-label="'+esc(tutorialLabel+' for '+sections[sec])+'"')+
-    btn(quizLabel,'quiz-'+sec,'','aria-label="'+esc(quizLabel+' for '+sections[sec])+'"')+'</div></article>';
- }).join('');
- const attemptCount=attempted.size;
- const badgeCount=quizAwards.filter(award=>award.threshold<=attemptCount).length;
- const nextBadge=quizAwards.find(award=>award.threshold>attemptCount);
- return '<div class="kicker">OJM 3B / Chapter 10</div><h1>Student dashboard</h1>'+
-   '<div class="dashboard-account"><p class="dashboard-intro">'+(connectedStudent
+ const awards=collectedAwards();
+ const badges=awards.filter(award=>award.level===4||award.threshold).length;
+ const cards=awards.length-badges;
+ return '<div class="kicker">OJM 3B / Chapter 10</div><h1 id="dashboard-title" tabindex="-1">Student dashboard</h1>'+
+   '<div class="dashboard-account"><p>'+(connectedStudent
      ?esc(connectedStudent.classLabel+' · Student '+connectedStudent.code)
      :'Progress stays on this device')+'</p>'+(connectedStudent?btn('Sign out','student-logout'):'')+'</div>'+
-   '<aside class="dashboard-milestones"><div><strong>'+attemptCount+' of '+sectionQuizzes.flat().length+' quiz questions attempted</strong>'+
-   '<p class="fine">'+badgeCount+' quiz '+(badgeCount===1?'badge':'badges')+' earned'+
-   (nextBadge?' · Next badge at '+nextBadge.threshold+' attempts':'')+'</p></div>'+btn('View my collection','collection')+'</aside>'+
-   '<section class="panel sandbox-launch"><div><h2>3D solid sandbox</h2><p class="fine">Set your own dimensions and practise volume and surface area.</p></div>'+
-   btn('Open 3D sandbox','sandbox','main')+'</section>'+
-   '<fieldset class="tutorial-pace"><legend>Tutorial pace</legend>'+
-   '<p class="fine">Choose how much practice you want. You can change this any time.</p>'+
+   '<div class="dashboard-summary">'+
+   '<section class="panel dashboard-chart" aria-labelledby="chapter-progress"><h2 id="chapter-progress">Chapter progress</h2>'+
+   dashboardProgress('Tutorial activities',practiceTopics(false).flatMap(topic=>topic.steps),correct)+
+   dashboardProgress('Quiz questions',practiceTopics(true).flatMap(topic=>topic.steps),correct)+'</section>'+
+   '<section class="panel dashboard-rewards" aria-labelledby="rewards-earned"><h2 id="rewards-earned">Rewards earned</h2>'+
+   '<strong class="reward-count">'+awards.length+'</strong><p>'+cards+' '+(cards===1?'card':'cards')+' · '+
+   badges+' '+(badges===1?'badge':'badges')+'</p>'+btn('View my collection','collection')+'</section></div>'+
+   '<section class="dashboard-practice" aria-labelledby="choose-practice"><h2 id="choose-practice">Choose your practice</h2>'+
+   '<div class="practice-options">'+
+   btn(ic('book')+' <span>Tutorials</span> '+ic('next'),'tutorials','main')+
+   btn(ic('check')+' <span>Quizzes</span> '+ic('next'),'quizzes','main')+'</div></section>';
+}
+
+function practiceTopicPage(quizzes){
+ const correct=new Set(completed().map(event=>event.key));
+ const title=quizzes?'Quizzes':'Tutorials';
+ const pace=tutorialPace();
+ const options=practiceTopics(quizzes).map(({name,sec,steps})=>{
+  const done=steps.filter(step=>correct.has(step.key)).length;
+  const count=done+' of '+steps.length+' completed';
+  return '<li>'+btn('<span>'+esc(name)+'</span><small>'+count+'</small>',(quizzes?'quiz-':'section-')+sec)+'</li>';
+ }).join('');
+ const pacePicker='<fieldset class="tutorial-pace"><legend>Tutorial pace</legend>'+
    '<div class="pace-options">'+
    btn('<strong>Step by step</strong><span>More warm-ups and practice examples</span>','pace-guided','',
        'aria-pressed="'+(pace==='guided')+'"')+
    btn('<strong>Quick review</strong><span>Fewer practice steps</span>','pace-quick','',
-       'aria-pressed="'+(pace==='quick')+'"')+'</div></fieldset>'+
-   '<section class="dashboard-grid" aria-label="Chapter sections">'+cards+'</section>'+
-   '<section class="panel dashboard-review"><div><h2>Chapter review</h2><p class="fine">Summary and ten Checkpoint questions</p></div>'+btn('Open chapter review','openchapter-7')+'</section>';
+       'aria-pressed="'+(pace==='quick')+'"')+'</div></fieldset>';
+ const review='<li>'+btn('<span>Chapter review</span><small>Summary and Checkpoint</small>','openchapter-7')+'</li>';
+ return '<div class="context"><h1 id="practice-title" tabindex="-1">'+title+'</h1>'+
+   btn(ic('back')+' Back to dashboard','home')+'</div>'+
+   (quizzes?'':pacePicker)+'<section class="panel practice-topics" aria-labelledby="choose-topic">'+
+   '<h2 id="choose-topic">Choose a topic</h2><ul class="listing">'+options+(quizzes?'':review)+'</ul></section>';
 }
